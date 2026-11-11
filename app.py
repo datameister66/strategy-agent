@@ -1,6 +1,7 @@
-import json, os, re
+import json, os, re, base64
 from datetime import datetime
 from pathlib import Path
+import requests
 import streamlit as st
 import anthropic
 from dotenv import load_dotenv
@@ -18,16 +19,20 @@ def get_secret(name):
 def tokenize(text):
     return re.findall(r"\w+", text.lower())
 
-# --- Password gate (only active when APP_PASSWORD is set) ---
+# --- Gate: name + password (only active when APP_PASSWORD is set) ---
 APP_PASSWORD = get_secret("APP_PASSWORD")
 if APP_PASSWORD and not st.session_state.get("authed"):
     st.title("Strategy & Operations Research Staff")
+    name = st.text_input("Your name")
     pw = st.text_input("Password", type="password")
-    if pw == APP_PASSWORD:
+    if pw == APP_PASSWORD and name.strip():
         st.session_state.authed = True
+        st.session_state.tester = name.strip()
         st.rerun()
-    if pw:
+    if pw and pw != APP_PASSWORD:
         st.error("Wrong password.")
+    elif pw and not name.strip():
+        st.info("Please enter your name too.")
     st.stop()
 
 LIBRARY_RULES = """
@@ -46,9 +51,9 @@ TOOLS = [{
     "description": "Keyword search over the project library: FM 3-0 (2025), JP 5-0 (2020), "
                    "JP 3-0 (2011), ADP 5-0, ADP 6-0, ATP 5-0.1 (Army Design Methodology), "
                    "ATP 5-0.2-1 (Staff Reference Guide, 2020; MDMP and wargaming), the Eikmeier COG "
-                   "article and lecture transcript, operational design references, and the "
+                   "article and lecture transcript, operational design references, the "
                    "cognitive bias cheat sheet, and FM 3-24 / MCWP 3-33.5 Insurgencies and Countering "
-		   "Insurgencies (2014, joint Army-USMC). Returns the top 5 passages. Use specific "
+                   "Insurgencies (2014, joint Army-USMC). Returns the top 5 passages. Use specific "
                    "doctrinal terms; search several times with different terms if needed.",
     "input_schema": {
         "type": "object",
@@ -76,19 +81,46 @@ def search_doctrine(query, k=5):
         for i in top
     )
 
+# --- Per-visitor session and log ---
 if "history" not in st.session_state:
     st.session_state.history = []
     st.session_state.display = []
+    st.session_state.log_sha = None
+    tester = re.sub(r"\W+", "-", st.session_state.get("tester", "local")).strip("-")
     Path("logs").mkdir(exist_ok=True)
     st.session_state.log_path = (
-        Path("logs") / f"web_{datetime.now():%Y-%m-%d_%H%M%S}.md")
+        Path("logs") / f"{datetime.now():%Y-%m-%d_%H%M%S}_{tester}.md")
 
 def log(text):
     with open(st.session_state.log_path, "a", encoding="utf-8") as f:
         f.write(text + "\n\n")
 
+GITHUB_TOKEN = get_secret("GITHUB_TOKEN")
+LOG_REPO = get_secret("LOG_REPO")
+
+def push_log():
+    """Copy this session's log file to the private log repo on GitHub."""
+    if not (GITHUB_TOKEN and LOG_REPO):
+        return   # at home: local log only
+    path = st.session_state.log_path
+    url = f"https://api.github.com/repos/{LOG_REPO}/contents/logs/{path.name}"
+    headers = {"Authorization": f"Bearer {GITHUB_TOKEN}",
+               "Accept": "application/vnd.github+json"}
+    body = {"message": f"log {path.name}",
+            "content": base64.b64encode(path.read_bytes()).decode()}
+    if st.session_state.log_sha:
+        body["sha"] = st.session_state.log_sha
+    try:
+        r = requests.put(url, headers=headers, json=body, timeout=15)
+        if r.ok:
+            st.session_state.log_sha = r.json()["content"]["sha"]
+    except Exception:
+        pass   # never let logging break the conversation
+
+# --- Page ---
 st.title("Strategy & Operations Research Staff")
-st.caption("Ask about a campaign, a battle, or your own problem. Unclassified only.")
+st.caption("Ask about a campaign, a battle, or your own problem. Unclassified only. "
+           "Conversations are logged to improve the app during testing.")
 
 for role, text in st.session_state.display:
     with st.chat_message(role):
@@ -139,3 +171,4 @@ if prompt := st.chat_input("Ask the staff..."):
 
     st.session_state.display.append(("assistant", answer))
     log(f"## Chief of Staff\n{answer}")
+    push_log()
