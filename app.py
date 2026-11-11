@@ -1,0 +1,141 @@
+import json, os, re
+from datetime import datetime
+from pathlib import Path
+import streamlit as st
+import anthropic
+from dotenv import load_dotenv
+from rank_bm25 import BM25Okapi
+
+st.set_page_config(page_title="Strategy & Operations Staff")
+load_dotenv()
+
+def get_secret(name):
+    try:
+        return st.secrets[name]          # online: Streamlit secrets box
+    except Exception:
+        return os.environ.get(name)      # at home: your .env file
+
+def tokenize(text):
+    return re.findall(r"\w+", text.lower())
+
+# --- Password gate (only active when APP_PASSWORD is set) ---
+APP_PASSWORD = get_secret("APP_PASSWORD")
+if APP_PASSWORD and not st.session_state.get("authed"):
+    st.title("Strategy & Operations Research Staff")
+    pw = st.text_input("Password", type="password")
+    if pw == APP_PASSWORD:
+        st.session_state.authed = True
+        st.rerun()
+    if pw:
+        st.error("Wrong password.")
+    st.stop()
+
+LIBRARY_RULES = """
+
+## Library access (app version)
+You have a search_doctrine tool over the project library. Search it before citing any
+publication, paragraph, or figure, and cite only what a search actually returned.
+Cite by publication and paragraph number as printed in the passage (e.g., ADP 5-0
+para 2-62). 'File page' in results is the PDF page, not the printed page; never cite it.
+If searches don't confirm a citation, say so and mark it 'verify'.
+Attribute a claim to a library source only if that source's returned passage contains it;
+otherwise state it as general knowledge, without a citation."""
+
+TOOLS = [{
+    "name": "search_doctrine",
+    "description": "Keyword search over the project library: FM 3-0 (2025), JP 5-0 (2020), "
+                   "JP 3-0 (2011), ADP 5-0, ADP 6-0, ATP 5-0.1 (Army Design Methodology), "
+                   "ATP 5-0.2-1 (Staff Reference Guide, 2020; MDMP and wargaming), the Eikmeier COG "
+                   "article and lecture transcript, operational design references, and the "
+                   "cognitive bias cheat sheet, and FM 3-24 / MCWP 3-33.5 Insurgencies and Countering "
+		   "Insurgencies (2014, joint Army-USMC). Returns the top 5 passages. Use specific "
+                   "doctrinal terms; search several times with different terms if needed.",
+    "input_schema": {
+        "type": "object",
+        "properties": {"query": {"type": "string", "description": "Search terms"}},
+        "required": ["query"],
+    },
+}]
+
+@st.cache_resource
+def setup():
+    client = anthropic.Anthropic(api_key=get_secret("ANTHROPIC_API_KEY"))
+    with open("instructions.txt", encoding="utf-8") as f:
+        instructions = f.read() + LIBRARY_RULES
+    chunks = json.load(open("chunks.json", encoding="utf-8"))
+    bm25 = BM25Okapi([tokenize(c["text"]) for c in chunks])
+    return client, instructions, chunks, bm25
+
+client, instructions, chunks, bm25 = setup()
+
+def search_doctrine(query, k=5):
+    scores = bm25.get_scores(tokenize(query))
+    top = sorted(range(len(chunks)), key=lambda i: scores[i], reverse=True)[:k]
+    return "\n\n".join(
+        f"[{chunks[i]['source']} | file page {chunks[i]['page']}]\n{chunks[i]['text']}"
+        for i in top
+    )
+
+if "history" not in st.session_state:
+    st.session_state.history = []
+    st.session_state.display = []
+    Path("logs").mkdir(exist_ok=True)
+    st.session_state.log_path = (
+        Path("logs") / f"web_{datetime.now():%Y-%m-%d_%H%M%S}.md")
+
+def log(text):
+    with open(st.session_state.log_path, "a", encoding="utf-8") as f:
+        f.write(text + "\n\n")
+
+st.title("Strategy & Operations Research Staff")
+st.caption("Ask about a campaign, a battle, or your own problem. Unclassified only.")
+
+for role, text in st.session_state.display:
+    with st.chat_message(role):
+        st.markdown(text)
+
+if prompt := st.chat_input("Ask the staff..."):
+    st.session_state.display.append(("user", prompt))
+    st.session_state.history.append({"role": "user", "content": prompt})
+    log(f"## You\n{prompt}")
+    with st.chat_message("user"):
+        st.markdown(prompt)
+
+    with st.chat_message("assistant"):
+        status = st.status("The staff is working...", expanded=False)
+        parts = []
+        while True:
+            msg = client.messages.create(
+                model="claude-sonnet-5-5",
+                max_tokens=16000,
+                system=[{"type": "text", "text": instructions,
+                         "cache_control": {"type": "ephemeral"}}],
+                tools=TOOLS,
+                messages=st.session_state.history,
+            )
+            st.session_state.history.append({"role": "assistant", "content": msg.content})
+            u = msg.usage
+            log(f"_tokens: in {u.input_tokens}, cached {u.cache_read_input_tokens or 0}, "
+                f"out {u.output_tokens}_")
+            for block in msg.content:
+                if block.type == "text":
+                    parts.append(block.text)
+            if msg.stop_reason == "max_tokens":
+                parts.append("_[Answer cut off: hit the length limit]_")
+            if msg.stop_reason != "tool_use":
+                break
+            results = []
+            for block in msg.content:
+                if block.type == "tool_use":
+                    q = block.input["query"]
+                    status.write(f"Searching library: {q}")
+                    log(f"_searching library: {q}_")
+                    results.append({"type": "tool_result", "tool_use_id": block.id,
+                                    "content": search_doctrine(q)})
+            st.session_state.history.append({"role": "user", "content": results})
+        status.update(label="Done", state="complete")
+        answer = "\n\n".join(parts)
+        st.markdown(answer)
+
+    st.session_state.display.append(("assistant", answer))
+    log(f"## Chief of Staff\n{answer}")
