@@ -7,7 +7,10 @@ import anthropic
 from dotenv import load_dotenv
 from rank_bm25 import BM25Okapi
 
-st.set_page_config(page_title="Strategy & Operations Staff")
+st.set_page_config(page_title="Hammer & Anvil", page_icon="assets/logo_mark.png")
+from branding import apply_branding
+apply_branding()
+
 load_dotenv()
 
 def get_secret(name):
