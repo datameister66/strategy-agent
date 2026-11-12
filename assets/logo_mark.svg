@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="Hammer and Anvil logo">
+  <g transform="translate(2,-16)">
+  <!-- Anvil: friendly unit holding in place (NATO friendly = blue rectangle, infantry X) -->
+  <rect x="12" y="45" width="34" height="30" rx="1.5" fill="#1E3A55" stroke="#4FA3E0" stroke-width="3.5"/>
+  <line x1="12" y1="45" x2="46" y2="75" stroke="#4FA3E0" stroke-width="2.5"/>
+  <line x1="46" y1="45" x2="12" y2="75" stroke="#4FA3E0" stroke-width="2.5"/>
+  <!-- Enemy: hostile unit (NATO hostile = red diamond) caught between -->
+  <polygon points="66,49 77,60 66,71 55,60" fill="#D9483B" stroke="#F2B8B0" stroke-width="1.5"/>
+  <!-- Hammer: maneuver force sweeping around the flank, driving the enemy into the anvil -->
+  <path d="M 52 104 C 108 108, 116 60, 92 60" fill="none" stroke="#4FA3E0" stroke-width="7" stroke-linecap="round"/>
+  <polygon points="80,60 95,49 95,71" fill="#4FA3E0"/>
+  </g>
+</svg>
