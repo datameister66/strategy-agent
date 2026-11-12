@@ -25,7 +25,6 @@ def tokenize(text):
 # --- Gate: name + password (only active when APP_PASSWORD is set) ---
 APP_PASSWORD = get_secret("APP_PASSWORD")
 if APP_PASSWORD and not st.session_state.get("authed"):
-    st.title("Strategy & Operations Research Staff")
     name = st.text_input("Your name")
     pw = st.text_input("Password", type="password")
     if pw == APP_PASSWORD and name.strip():
@@ -121,7 +120,6 @@ def push_log():
         pass   # never let logging break the conversation
 
 # --- Page ---
-st.title("Strategy & Operations Research Staff")
 st.caption("Ask about a campaign, a battle, or your own problem. Unclassified only. "
            "Conversations are logged to improve the app during testing.")
 
