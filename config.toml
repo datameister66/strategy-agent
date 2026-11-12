@@ -1,0 +1,10 @@
+# Hammer & Anvil — dark "war room" theme
+# NATO symbology logic: blue = friendly (the user / primary actions), red = hostile (alerts, the enemy)
+
+[theme]
+base = "dark"
+primaryColor = "#4FA3E0"              # friendly blue: buttons, links, focus
+backgroundColor = "#15181C"           # gunmetal
+secondaryBackgroundColor = "#1E2329"  # sidebar, chat input, cards
+textColor = "#E8E2D4"                 # bone white
+font = "sans serif"
