@@ -16,7 +16,7 @@ import streamlit as st
 
 APP_NAME = "Hammer & Anvil"
 TAGLINE = "Bring history's battles to life — and see what they teach."
-KICKER = "Military history and strategy, explained through modern US doctrine"
+KICKER = "Military history · Strategy · Modern US doctrine"
 LOGO = "assets/logo_mark.svg"
 
 STAFF_STEPS = [
@@ -53,7 +53,7 @@ _CSS = """
   color: #D9483B; margin: 0 0 0.25rem 0; font-weight: 600;
 }
 .ha-title {
-  font-family: 'Saira Stencil One', Impact, sans-serif;
+  font-family: 'Saira Stencil One', Impact, sans-serif !important;
   font-size: clamp(2rem, 6vw, 3.2rem); line-height: 1.05;
   color: #E8E2D4; margin: 0; letter-spacing: 0.02em;
 }
