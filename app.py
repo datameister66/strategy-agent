@@ -59,6 +59,7 @@ TOOLS = [{
                    "(practitioner commentary, not doctrine): Funderburke (2026) on ends-ways-means "
                    "and risk in the current conflict with Iran, and Glenn (2023) on Army Design "
                    "Methodology with a worked example. Returns the top 5 passages. Use specific "
+                   "doctrinal terms; search several times with different terms if needed.",
     "input_schema": {
         "type": "object",
         "properties": {"query": {"type": "string", "description": "Search terms"}},
