@@ -55,8 +55,10 @@ TOOLS = [{
                    "ATP 5-0.2-1 (Staff Reference Guide, 2020; MDMP and wargaming), the Eikmeier COG "
                    "article and lecture transcript, operational design references, the "
                    "cognitive bias cheat sheet, and FM 3-24 / MCWP 3-33.5 Insurgencies and Countering "
-                   "Insurgencies (2014, joint Army-USMC). Returns the top 5 passages. Use specific "
-                   "doctrinal terms; search several times with different terms if needed.",
+                   "Insurgencies (2014, joint Army-USMC). Also two Small Wars Journal articles "
+                   "(practitioner commentary, not doctrine): Funderburke (2026) on ends-ways-means "
+                   "and risk in the current conflict with Iran, and Glenn (2023) on Army Design "
+                   "Methodology with a worked example. Returns the top 5 passages. Use specific "
     "input_schema": {
         "type": "object",
         "properties": {"query": {"type": "string", "description": "Search terms"}},
