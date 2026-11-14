@@ -73,7 +73,7 @@ def setup():
     with open("instructions.txt", encoding="utf-8") as f:
         instructions = f.read() + LIBRARY_RULES
     chunks = json.load(open("chunks.json", encoding="utf-8"))
-    bm25 = BM25Okapi([tokenize(c["text"]) for c in chunks])
+    bm25 = BM25Okapi([tokenize(c["source"] + " " + c["text"]) for c in chunks])
     return client, instructions, chunks, bm25
 
 client, instructions, chunks, bm25 = setup()
