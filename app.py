@@ -52,6 +52,9 @@ TOOLS = [{
     "name": "search_doctrine",
     "description": "Keyword search over the project library: FM 3-0 (2025), JP 5-0 (2020), "
                    "JP 3-0 (2011), ADP 5-0, ADP 6-0, ATP 5-0.1 (Army Design Methodology), "
+                   "ADP 3-90 Offense and Defense (2019; definitions, purposes and characteristics "
+                   "of the offense and defense), FM 3-90 Tactics (2023; forms of maneuver, "
+                   "offensive, defensive, and enabling tasks, control measures), "
                    "ATP 5-0.2-1 (Staff Reference Guide, 2020; MDMP and wargaming), the Eikmeier COG "
                    "article and lecture transcript, operational design references, the "
                    "cognitive bias cheat sheet, and FM 3-24 / MCWP 3-33.5 Insurgencies and Countering "
