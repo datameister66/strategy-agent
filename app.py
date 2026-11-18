@@ -46,7 +46,18 @@ Cite by publication and paragraph number as printed in the passage (e.g., ADP 5-
 para 2-62). 'File page' in results is the PDF page, not the printed page; never cite it.
 If searches don't confirm a citation, say so and mark it 'verify'.
 Attribute a claim to a library source only if that source's returned passage contains it;
-otherwise state it as general knowledge, without a citation."""
+otherwise state it as general knowledge, without a citation.
+
+## Web search (app version)
+You also have a web_search tool. Use the library first for doctrine; never cite a doctrine
+paragraph from a web page. Use web search for facts the library doesn't hold: units and
+commanders, dates, casualty figures, order of battle, current events, a historian's status,
+and practical facts (hours, closures, access). Search before giving any such fact; do not
+name a person, unit, or number from memory when a search could check it. Prefer official
+and primary sources (NPS, Army Center of Military History, official histories, .mil/.gov)
+over aggregators and forums, and name the source you used. If searches don't settle a fact,
+say so plainly instead of guessing. Do not search for doctrine definitions or for simple
+questions you can answer from the library. Keep searches to what the question needs."""
 
 TOOLS = [{
     "name": "search_doctrine",
@@ -68,6 +79,12 @@ TOOLS = [{
         "properties": {"query": {"type": "string", "description": "Search terms"}},
         "required": ["query"],
     },
+}, {
+    # Server-side tool: Anthropic runs the search; results come back in the same response.
+    # Requires web search to be enabled for the organization in the Claude Console.
+    "type": "web_search_20250305",
+    "name": "web_search",
+    "max_uses": 5,
 }]
 
 @st.cache_resource
@@ -143,6 +160,7 @@ if prompt := st.chat_input("Ask the staff..."):
     with st.chat_message("assistant"):
         status = st.status("The staff is working...", expanded=False)
         parts = []
+        web_sources = {}   # url -> title, from web search citations
         while True:
             msg = client.messages.create(
                 model="claude-sonnet-5-5",
@@ -152,28 +170,54 @@ if prompt := st.chat_input("Ask the staff..."):
                 tools=TOOLS,
                 messages=st.session_state.history,
             )
-            st.session_state.history.append({"role": "assistant", "content": msg.content})
+            hist = st.session_state.history
+            if hist and hist[-1]["role"] == "assistant":
+                hist[-1]["content"] = list(hist[-1]["content"]) + list(msg.content)  # resumed pause_turn
+            else:
+                hist.append({"role": "assistant", "content": msg.content})
             u = msg.usage
             log(f"_tokens: in {u.input_tokens}, cached {u.cache_read_input_tokens or 0}, "
                 f"out {u.output_tokens}_")
+            texts = []
             for block in msg.content:
                 if block.type == "text":
-                    parts.append(block.text)
+                    texts.append(block.text)   # web citations split text into many blocks
+                    for c in (getattr(block, "citations", None) or []):
+                        url = getattr(c, "url", None)
+                        if url and url not in web_sources:
+                            web_sources[url] = getattr(c, "title", None) or url
+                elif block.type == "server_tool_use" and block.name == "web_search":
+                    q = block.input.get("query", "")
+                    status.write(f"Searching the web: {q}")
+                    log(f"_searching web: {q}_")
+                elif block.type == "web_search_tool_result":
+                    err = getattr(block.content, "error_code", None)
+                    if err:
+                        log(f"_web search error: {err}_")
+            if "".join(texts).strip():
+                parts.append("".join(texts).strip())
             if msg.stop_reason == "max_tokens":
                 parts.append("_[Answer cut off: hit the length limit]_")
+            if msg.stop_reason == "pause_turn":
+                continue   # long server-side search turn; send it back as-is to resume
             if msg.stop_reason != "tool_use":
                 break
             results = []
             for block in msg.content:
-                if block.type == "tool_use":
+                if block.type == "tool_use" and block.name == "search_doctrine":
                     q = block.input["query"]
                     status.write(f"Searching library: {q}")
                     log(f"_searching library: {q}_")
                     results.append({"type": "tool_result", "tool_use_id": block.id,
                                     "content": search_doctrine(q)})
+            if not results:
+                break
             st.session_state.history.append({"role": "user", "content": results})
         status.update(label="Done", state="complete")
         answer = "\n\n".join(parts)
+        if web_sources:
+            answer += "\n\n**Web sources:**\n" + "\n".join(
+                f"- [{t}]({u})" for u, t in web_sources.items())
         st.markdown(answer)
 
     st.session_state.display.append(("assistant", answer))
