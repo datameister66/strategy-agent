@@ -22,19 +22,18 @@ def get_secret(name):
 def tokenize(text):
     return re.findall(r"\w+", text.lower())
 
-# --- Gate: name + password (only active when APP_PASSWORD is set) ---
+# --- Gate: password, with an optional callsign (only active when APP_PASSWORD is set) ---
 APP_PASSWORD = get_secret("APP_PASSWORD")
 if APP_PASSWORD and not st.session_state.get("authed"):
-    name = st.text_input("Your name")
+    name = st.text_input("Callsign (optional)",
+                         help="Any handle you like. It only labels your session log; leave it blank to stay anonymous.")
     pw = st.text_input("Password", type="password")
-    if pw == APP_PASSWORD and name.strip():
+    if pw == APP_PASSWORD:
         st.session_state.authed = True
-        st.session_state.tester = name.strip()
+        st.session_state.tester = name.strip() or "anonymous"
         st.rerun()
     if pw and pw != APP_PASSWORD:
         st.error("Wrong password.")
-    elif pw and not name.strip():
-        st.info("Please enter your name too.")
     st.stop()
 
 LIBRARY_RULES = """
@@ -111,7 +110,7 @@ if "history" not in st.session_state:
     st.session_state.history = []
     st.session_state.display = []
     st.session_state.log_sha = None
-    tester = re.sub(r"\W+", "-", st.session_state.get("tester", "local")).strip("-")
+    tester = re.sub(r"\W+", "-", st.session_state.get("tester", "local")).strip("-") or "anonymous"
     Path("logs").mkdir(exist_ok=True)
     st.session_state.log_path = (
         Path("logs") / f"{datetime.now():%Y-%m-%d_%H%M%S}_{tester}.md")
