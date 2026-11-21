@@ -9,6 +9,7 @@ from rank_bm25 import BM25Okapi
 
 st.set_page_config(page_title="Hammer & Anvil", page_icon="assets/logo_mark.png")
 from branding import apply_branding
+import userdocs
 apply_branding()
 
 load_dotenv()
@@ -46,6 +47,16 @@ para 2-62). 'File page' in results is the PDF page, not the printed page; never 
 If searches don't confirm a citation, say so and mark it 'verify'.
 Attribute a claim to a library source only if that source's returned passage contains it;
 otherwise state it as general knowledge, without a citation.
+A passage header may say "opens mid-paragraph, in para X": the passage starts partway
+through numbered paragraph X, so cite that number for the opening text.
+
+## The user's own documents (app version)
+The user may upload documents for this session. Search results label them
+"YOUR DOCUMENT: <file name> | page N". Treat them as the user's material, not doctrine:
+cite them by file name and page, keep them separate from library citations, and say where
+they differ from the core doctrine. Don't vouch for their accuracy; check key facts against
+the library or the web when it matters. Never describe an uploaded document as part of the
+project library.
 
 ## Web search (app version)
 You also have a web_search tool. Use the library first for doctrine; never cite a doctrine
@@ -71,7 +82,9 @@ TOOLS = [{
                    "Insurgencies (2014, joint Army-USMC). Also two Small Wars Journal articles "
                    "(practitioner commentary, not doctrine): Funderburke (2026) on ends-ways-means "
                    "and risk in the current conflict with Iran, and Glenn (2023) on Army Design "
-                   "Methodology with a worked example. Returns the top 5 passages. Use specific "
+                   "Methodology with a worked example. Also searches any documents the user uploaded "
+                   "this session, labeled YOUR DOCUMENT. Returns the top 5 library passages, plus up "
+                   "to 3 from the user's documents when there are any. Use specific "
                    "doctrinal terms; search several times with different terms if needed.",
     "input_schema": {
         "type": "object",
@@ -93,17 +106,29 @@ def setup():
         instructions = f.read() + LIBRARY_RULES
     chunks = json.load(open("chunks.json", encoding="utf-8"))
     bm25 = BM25Okapi([tokenize(c["source"] + " " + c["text"]) for c in chunks])
-    return client, instructions, chunks, bm25
+    hints = userdocs.para_hints(chunks)
+    return client, instructions, chunks, bm25, hints
 
-client, instructions, chunks, bm25 = setup()
+client, instructions, chunks, bm25, hints = setup()
 
-def search_doctrine(query, k=5):
-    scores = bm25.get_scores(tokenize(query))
+def search_doctrine(query, k=5, k_user=3):
+    q = tokenize(query)
+    scores = bm25.get_scores(q)
     top = sorted(range(len(chunks)), key=lambda i: scores[i], reverse=True)[:k]
-    return "\n\n".join(
-        f"[{chunks[i]['source']} | file page {chunks[i]['page']}]\n{chunks[i]['text']}"
-        for i in top
-    )
+    out = []
+    for i in top:
+        head = f"[{chunks[i]['source']} | file page {chunks[i]['page']}"
+        if hints[i]:
+            head += f" | opens mid-paragraph, in para {hints[i]}"
+        out.append(head + "]\n" + chunks[i]["text"])
+    ut = st.session_state.get("user_tokens")
+    uc = st.session_state.get("user_chunks") or []
+    if ut and uc:
+        us = userdocs.score_user(q, ut, bm25)
+        for i in sorted(range(len(uc)), key=lambda i: us[i], reverse=True)[:k_user]:
+            if us[i] > 0:
+                out.append(f"[YOUR DOCUMENT: {uc[i]['source']} | page {uc[i]['page']}]\n{uc[i]['text']}")
+    return "\n\n".join(out)
 
 # --- Per-visitor session and log ---
 if "history" not in st.session_state:
@@ -141,9 +166,45 @@ def push_log():
     except Exception:
         pass   # never let logging break the conversation
 
+# --- Your documents (session only) ---
+with st.sidebar:
+    st.subheader("Your documents")
+    st.caption("Add your own files for the staff to work with this session: PDF, Word, or "
+               f"text, up to {userdocs.MAX_FILE_MB} MB each. **Unclassified only. No CUI or "
+               "personal information.** Files are not saved and vanish when you leave, but "
+               "quotes from them can appear in your session log.")
+    files = st.file_uploader("Add documents", type=userdocs.TYPES, accept_multiple_files=True,
+                             label_visibility="collapsed")
+    files = (files or [])[:userdocs.MAX_FILES]
+    cache = st.session_state.setdefault("user_cache", {})   # (name, size) -> (passages, warning)
+    current, notes = [], []
+    for f in files:
+        key = (f.name, f.size)
+        if key not in cache:
+            cache[key] = userdocs.read_upload(f.name, f.getvalue())
+            if not cache[key][1]:
+                log(f"_uploaded: {f.name} ({len(cache[key][0])} passages)_")
+        passages, warn = cache[key]
+        if warn:
+            notes.append(warn)
+        current.extend(passages)
+    current = current[:userdocs.MAX_PASSAGES]
+    sig = tuple(sorted((f.name, f.size) for f in files))
+    if st.session_state.get("user_sig") != sig:
+        st.session_state.user_sig = sig
+        st.session_state.user_chunks = current
+        st.session_state.user_tokens = [tokenize(c["source"] + " " + c["text"]) for c in current]
+    for n in notes:
+        st.warning(n)
+    for f in files:
+        n = len((cache.get((f.name, f.size)) or ([], None))[0])
+        if n:
+            st.caption(f"✓ {f.name}: {n} passages ready")
+
 # --- Page ---
 st.caption("Ask about a campaign, a battle, or your own problem. Unclassified only. "
-           "Conversations are logged to improve the app during testing.")
+           "Conversations are logged to improve the app during testing. "
+           "Add your own documents in the sidebar.")
 
 for role, text in st.session_state.display:
     with st.chat_message(role):

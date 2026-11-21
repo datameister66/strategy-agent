@@ -2,3 +2,5 @@ anthropic
 streamlit
 rank_bm25
 python-dotenv
+pypdf
+python-docx
