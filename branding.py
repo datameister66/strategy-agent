@@ -12,6 +12,7 @@ Optional, to show the staff at work while the agent runs:
         status.update(label="Staff work complete", state="complete")
 """
 import random
+from pathlib import Path
 import streamlit as st
 
 APP_NAME = "Hammer & Anvil"
@@ -48,6 +49,8 @@ _CSS = """
     repeating-radial-gradient(circle at 85% 120%, transparent 0 22px, rgba(232,226,212,0.045) 22px 23px),
     #1A1E23;
 }
+.ha-row { display: flex; align-items: center; gap: 1.1rem; }
+.ha-mark { flex: 0 0 auto; width: clamp(64px, 12vw, 104px); height: auto; }
 .ha-kicker {
   font-size: 0.72rem; letter-spacing: 0.18em; text-transform: uppercase;
   color: #D9483B; margin: 0 0 0.25rem 0; font-weight: 600;
@@ -70,12 +73,19 @@ def apply_branding(show_hero: bool = True) -> None:
     st.logo(LOGO, size="large")
     st.markdown(_CSS, unsafe_allow_html=True)
     if show_hero:
+        svg = Path(LOGO).read_text(encoding="utf-8").replace("<svg ", '<svg class="ha-mark" ', 1)
+        svg = " ".join(svg.split())  # one line, so Streamlit's markdown leaves it alone
         st.markdown(
             f"""
 <div class="ha-hero">
   <p class="ha-kicker">{KICKER}</p>
-  <h1 class="ha-title">Hammer <span class="amp">&amp;</span> Anvil</h1>
-  <p class="ha-tagline">{TAGLINE}</p>
+  <div class="ha-row">
+    {svg}
+    <div>
+      <h1 class="ha-title">Hammer <span class="amp">&amp;</span> Anvil</h1>
+      <p class="ha-tagline">{TAGLINE}</p>
+    </div>
+  </div>
 </div>
 """,
             unsafe_allow_html=True,
