@@ -10,7 +10,21 @@ from rank_bm25 import BM25Okapi
 st.set_page_config(page_title="Hammer & Anvil", page_icon="assets/logo_mark.png")
 from branding import apply_branding
 import userdocs
-apply_branding()
+
+def read_version(path="instructions.txt"):
+    """Version and date from the top of instructions.txt, e.g. ("v0.8", "26 Nov 2026")."""
+    try:
+        head = Path(path).read_text(encoding="utf-8")[:3000]
+    except OSError:
+        return "", ""
+    v = re.search(r"Instructions (v\d+(?:\.\d+)+)", head)
+    d = re.search(r"\u2192 v[\d.]+ \((\d{4}-\d{2}-\d{2})\)", head)   # newest change-log entry
+    date = datetime.strptime(d.group(1), "%Y-%m-%d").strftime("%d %b %Y").lstrip("0") if d else ""
+    return (v.group(1) if v else ""), date
+
+APP_VERSION, APP_DATE = read_version()
+VERSION_LABEL = " · ".join(x for x in (APP_VERSION and f"Version {APP_VERSION[1:]}", APP_DATE) if x)
+apply_branding(version=VERSION_LABEL)
 
 load_dotenv()
 
@@ -139,6 +153,8 @@ if "history" not in st.session_state:
     Path("logs").mkdir(exist_ok=True)
     st.session_state.log_path = (
         Path("logs") / f"{datetime.now():%Y-%m-%d_%H%M%S}_{tester}.md")
+    with open(st.session_state.log_path, "a", encoding="utf-8") as f:
+        f.write(f"_App: Hammer & Anvil {APP_VERSION or '(no version)'} ({APP_DATE or 'no date'})_\n\n")
 
 def log(text):
     with open(st.session_state.log_path, "a", encoding="utf-8") as f:

@@ -65,11 +65,15 @@ _CSS = """
   font-family: 'Source Serif 4', Georgia, serif; font-style: italic;
   font-size: 1.15rem; color: #C9C2B3; margin: 0.35rem 0 0 0;
 }
+.ha-version {
+  font-family: 'Oswald', 'Arial Narrow', sans-serif; font-size: 0.8rem;
+  letter-spacing: 0.08em; text-transform: uppercase; color: #8E8B84; margin: 0.4rem 0 0 0;
+}
 </style>
 """
 
-def apply_branding(show_hero: bool = True) -> None:
-    """Logo in the sidebar/top-left, fonts, and the hero header."""
+def apply_branding(show_hero: bool = True, version: str = "") -> None:
+    """Logo in the sidebar/top-left, fonts, and the hero header (with an optional version line)."""
     st.logo(LOGO, size="large")
     st.markdown(_CSS, unsafe_allow_html=True)
     if show_hero:
@@ -84,6 +88,7 @@ def apply_branding(show_hero: bool = True) -> None:
     <div>
       <h1 class="ha-title">Hammer <span class="amp">&amp;</span> Anvil</h1>
       <p class="ha-tagline">{TAGLINE}</p>
+      {f'<p class="ha-version">{version}</p>' if version else ''}
     </div>
   </div>
 </div>
