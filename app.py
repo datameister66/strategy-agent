@@ -10,6 +10,7 @@ from rank_bm25 import BM25Okapi
 st.set_page_config(page_title="Hammer & Anvil", page_icon="assets/logo_mark.png")
 from branding import apply_branding
 import userdocs
+import mapfinder
 
 def read_version(path="instructions.txt"):
     """Version and date from the top of instructions.txt, e.g. ("v0.8", "26 Nov 2026")."""
@@ -81,7 +82,23 @@ name a person, unit, or number from memory when a search could check it. Prefer 
 and primary sources (NPS, Army Center of Military History, official histories, .mil/.gov)
 over aggregators and forums, and name the source you used. If searches don't settle a fact,
 say so plainly instead of guessing. Do not search for doctrine definitions or for simple
-questions you can answer from the library. Keep searches to what the question needs."""
+questions you can answer from the library. Keep searches to what the question needs.
+
+## Maps (app version)
+You have a find_maps tool that searches Wikimedia Commons and the Library of Congress for
+historical maps. Use it when a map would help the user see the ground or the moves: a
+battle, a campaign, terrain, or a staff ride. One or two searches per answer, with specific
+queries ("Spotsylvania Mule Shoe 1864", "Battle of Jena 1806"). Each result has an id such
+as M3 and says "display: yes" or "display: link only".
+- To show a map, put the marker [MAP M3] on its own line where it belongs in the answer.
+  Show at most two maps. Only results marked "display: yes" can be shown; the app adds the
+  credit line and license under the image.
+- For "link only" results (non-commercial or unclear licenses), link the page instead.
+- Describe a map only from its title and description. Never claim it shows units, positions,
+  or times you haven't seen in its text, and say the map's date and maker matter: a map drawn
+  after the battle shows hindsight, not what the commander knew.
+- Don't use maps from the David Rumsey Collection or other non-commercial licenses as images.
+- If no good map turns up, say so in one line and carry on; don't force a weak match."""
 
 TOOLS = [{
     "name": "search_doctrine",
@@ -111,7 +128,128 @@ TOOLS = [{
     "type": "web_search_20250305",
     "name": "web_search",
     "max_uses": 5,
+}, {
+    "name": "find_maps",
+    "description": ("Search Wikimedia Commons and the Library of Congress for historical maps "
+                    "(battles, campaigns, terrain). Returns up to 7 maps with an id, title, date or "
+                    "maker where known, license, and whether the app may display it. Use specific "
+                    "queries: place, battle, and year."),
+    "input_schema": {
+        "type": "object",
+        "properties": {"query": {"type": "string",
+                                 "description": "e.g. 'Spotsylvania Mule Shoe 1864'"}},
+        "required": ["query"],
+    },
 }]
+
+def run_find_maps(query):
+    """Run the map search, register results in the session, and return text for the model."""
+    found, errors = mapfinder.find_maps(query)
+    reg = st.session_state.setdefault("maps", {})
+    lines = []
+    for m in found:
+        mid = f"M{len(reg) + 1}"
+        reg[mid] = m
+        lines.append(f"{mid} | {m['title']} | {m['source']} | license: {m['license']} | "
+                     f"display: {'yes' if m['display'] else 'link only'} | page: {m['page_url']}"
+                     + (f"\n    {m['description']}" if m.get("description") else ""))
+    if not lines:
+        lines.append("No maps found." + (f" Errors: {'; '.join(errors)}" if errors else ""))
+    elif errors:
+        lines.append(f"(Some sources failed: {'; '.join(errors)})")
+    return "\n".join(lines)
+
+MAP_MARK = re.compile(r"^\s*\[MAP (M\d+)\]\s*$", re.M)
+MAP_INLINE = re.compile(r"\[MAP (M\d+)\]")
+
+def _inline_maps(text):
+    """A marker inside a sentence can't hold an image; turn it into a link to the map's page."""
+    reg = st.session_state.get("maps", {})
+    def sub(m):
+        info = reg.get(m.group(1))
+        return f"[{info['title']}]({info['page_url']})" if info else ""
+    return MAP_INLINE.sub(sub, text)
+
+def render_answer(text):
+    """Show an answer, replacing [MAP Mn] lines with the map image and its credit line."""
+    reg = st.session_state.get("maps", {})
+    pos = 0
+    for m in MAP_MARK.finditer(text):
+        before = text[pos:m.start()].strip()
+        if before:
+            st.markdown(_inline_maps(before))
+        info = reg.get(m.group(1))
+        if info and info["display"]:
+            st.image(info["image_url"], width="stretch")
+            st.caption(f"{info['title']}. {info['credit'] or info['source']}. "
+                       f"License: {info['license']}. [Source page]({info['page_url']})")
+        elif info:
+            st.markdown(f"Map (link only, license doesn't allow display here): "
+                        f"[{info['title']}]({info['page_url']})")
+        pos = m.end()
+    rest = text[pos:].strip()
+    if rest:
+        st.markdown(_inline_maps(rest))
+
+def answer_for_log(text):
+    """Log version: map markers become markdown images with credit lines."""
+    reg = st.session_state.get("maps", {})
+    def sub(m):
+        info = reg.get(m.group(1))
+        if not info:
+            return m.group(0)
+        if info["display"]:
+            return (f"![{info['title']}]({info['image_url']})\n_{info['title']}. "
+                    f"{info['credit'] or info['source']}. License: {info['license']}. {info['page_url']}_")
+        return f"Map (link only): [{info['title']}]({info['page_url']})"
+    return _inline_maps(MAP_MARK.sub(sub, text))
+
+def compact_history(hist):
+    """Shrink every turn before the latest question, in place.
+
+    Keeps what the staff said (its text) and the shape of tool calls, but drops raw web search
+    results and replaces library passages and map lists with a short note. Without this, every
+    turn re-sends every earlier search result (L12: ~570k uncached input tokens in one session).
+    """
+    questions = [i for i, m in enumerate(hist) if m["role"] == "user" and isinstance(m["content"], str)]
+    if not questions:
+        return
+    stop = questions[-1]
+    start = st.session_state.get("compacted_upto", 0)
+    for m in hist[start:stop]:
+        if m["role"] == "assistant":
+            text, keep = [], []
+            for b in m["content"]:
+                t = getattr(b, "type", None) or (b.get("type") if isinstance(b, dict) else None)
+                if t == "text":
+                    text.append(getattr(b, "text", None) if not isinstance(b, dict) else b.get("text", ""))
+                elif t == "tool_use":
+                    get = (lambda k: b.get(k)) if isinstance(b, dict) else (lambda k: getattr(b, k))
+                    keep.append({"type": "tool_use", "id": get("id"), "name": get("name"), "input": get("input")})
+                # server_tool_use and web_search_tool_result are dropped
+            joined = "".join(x or "" for x in text).strip()
+            blocks = ([{"type": "text", "text": joined}] if joined else []) + keep
+            m["content"] = blocks or [{"type": "text", "text": "(searched the web)"}]
+        elif isinstance(m["content"], list):
+            m["content"] = [
+                {"type": "tool_result", "tool_use_id": r["tool_use_id"],
+                 "content": "[results omitted from history to save cost; search again if needed]"}
+                if isinstance(r, dict) and r.get("type") == "tool_result" else r
+                for r in m["content"]
+            ]
+    st.session_state.compacted_upto = stop
+
+def with_cache_breakpoint(hist):
+    """Copy of the messages with a cache breakpoint on the last block, so earlier turns are read
+    from cache on the next call. Only the system prompt was cached before."""
+    if not hist or hist[-1]["role"] != "user":
+        return hist
+    msgs = list(hist)
+    c = msgs[-1]["content"]
+    blocks = [{"type": "text", "text": c}] if isinstance(c, str) else [dict(b) for b in c]
+    blocks[-1] = {**blocks[-1], "cache_control": {"type": "ephemeral"}}
+    msgs[-1] = {"role": "user", "content": blocks}
+    return msgs
 
 @st.cache_resource
 def setup():
@@ -224,7 +362,10 @@ st.caption("Ask about a campaign, a battle, or your own problem. Unclassified on
 
 for role, text in st.session_state.display:
     with st.chat_message(role):
-        st.markdown(text)
+        if role == "assistant":
+            render_answer(text)
+        else:
+            st.markdown(text)
 
 # --- Sample questions: shown until the first question is asked ---
 STARTERS = [   # (button title, short text on the button, full question sent)
@@ -247,7 +388,7 @@ if not st.session_state.display and "starter" not in st.session_state:
     for i, (label, short, q) in enumerate(STARTERS):
         with cols[i % 2]:
             st.button(f"**{label}**  \n{short}", key=f"starter_{i}", on_click=pick_starter, args=(q,),
-                      help=q, use_container_width=True)
+                      help=q, width="stretch")
 
 typed = st.chat_input("Ask the staff...")
 starter = st.session_state.pop("starter", None)
@@ -255,6 +396,7 @@ if prompt := (typed or starter):
     st.session_state.display.append(("user", prompt))
     st.session_state.history.append({"role": "user", "content": prompt})
     log(f"## You\n{prompt}" + ("\n\n_(sample question)_" if starter and not typed else ""))
+    compact_history(st.session_state.history)
     with st.chat_message("user"):
         st.markdown(prompt)
 
@@ -269,7 +411,7 @@ if prompt := (typed or starter):
                 system=[{"type": "text", "text": instructions,
                          "cache_control": {"type": "ephemeral"}}],
                 tools=TOOLS,
-                messages=st.session_state.history,
+                messages=with_cache_breakpoint(st.session_state.history),
             )
             hist = st.session_state.history
             if hist and hist[-1]["role"] == "assistant":
@@ -278,7 +420,7 @@ if prompt := (typed or starter):
                 hist.append({"role": "assistant", "content": msg.content})
             u = msg.usage
             log(f"_tokens: in {u.input_tokens}, cached {u.cache_read_input_tokens or 0}, "
-                f"out {u.output_tokens}_")
+                f"cache write {getattr(u, 'cache_creation_input_tokens', 0) or 0}, out {u.output_tokens}_")
             texts = []
             for block in msg.content:
                 if block.type == "text":
@@ -311,6 +453,12 @@ if prompt := (typed or starter):
                     log(f"_searching library: {q}_")
                     results.append({"type": "tool_result", "tool_use_id": block.id,
                                     "content": search_doctrine(q)})
+                elif block.type == "tool_use" and block.name == "find_maps":
+                    q = block.input.get("query", "")
+                    status.write(f"Looking for maps: {q}")
+                    log(f"_searching maps: {q}_")
+                    results.append({"type": "tool_result", "tool_use_id": block.id,
+                                    "content": run_find_maps(q)})
             if not results:
                 break
             st.session_state.history.append({"role": "user", "content": results})
@@ -319,8 +467,8 @@ if prompt := (typed or starter):
         if web_sources:
             answer += "\n\n**Web sources:**\n" + "\n".join(
                 f"- [{t}]({u})" for u, t in web_sources.items())
-        st.markdown(answer)
+        render_answer(answer)
 
     st.session_state.display.append(("assistant", answer))
-    log(f"## Chief of Staff\n{answer}")
+    log(f"## Chief of Staff\n{answer_for_log(answer)}")
     push_log()
