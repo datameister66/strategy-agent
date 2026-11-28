@@ -226,10 +226,35 @@ for role, text in st.session_state.display:
     with st.chat_message(role):
         st.markdown(text)
 
-if prompt := st.chat_input("Ask the staff..."):
+# --- Sample questions: shown until the first question is asked ---
+STARTERS = [   # (button title, short text on the button, full question sent)
+    ("Visiting a battlefield", "Visiting Gettysburg: what should I see?",
+     "I'm visiting Gettysburg next month. What should I see?"),
+    ("A battle, in doctrine", "Surprise and tempo at the Mule Shoe",
+     "How did Grant and Meade use surprise and tempo at the Mule Shoe at Spotsylvania?"),
+    ("Your own problem", "Find the center of gravity in my business",
+     "My company keeps losing ground to a bigger competitor. Help me find their center of gravity, and ours."),
+    ("Just for fun", "Grade the Kelly's Heroes heist as a raid",
+     "Grade the bank heist in Kelly's Heroes as a raid, Army doctrine style. Keep it short and funny."),
+]
+
+def pick_starter(q):
+    st.session_state.starter = q
+
+if not st.session_state.display and "starter" not in st.session_state:
+    st.caption("Not sure where to start? Pick one, or type your own below.")
+    cols = st.columns(2)
+    for i, (label, short, q) in enumerate(STARTERS):
+        with cols[i % 2]:
+            st.button(f"**{label}**  \n{short}", key=f"starter_{i}", on_click=pick_starter, args=(q,),
+                      help=q, use_container_width=True)
+
+typed = st.chat_input("Ask the staff...")
+starter = st.session_state.pop("starter", None)
+if prompt := (typed or starter):
     st.session_state.display.append(("user", prompt))
     st.session_state.history.append({"role": "user", "content": prompt})
-    log(f"## You\n{prompt}")
+    log(f"## You\n{prompt}" + ("\n\n_(sample question)_" if starter and not typed else ""))
     with st.chat_message("user"):
         st.markdown(prompt)
 
