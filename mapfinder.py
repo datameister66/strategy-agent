@@ -9,9 +9,13 @@ A map is shown in the chat only when its license allows display in a commercial 
 credit: public domain, CC0, CC BY, or CC BY-SA. Anything else (including non-commercial
 licenses such as the David Rumsey Collection's CC BY-NC-SA) is returned as link-only.
 """
+import base64
 import html
+import io
 import re
+
 import requests
+from PIL import Image
 
 UA = {"User-Agent": "HammerAndAnvil/0.9 (strategy-staff.streamlit.app; map finder)"}
 TIMEOUT = 12
@@ -161,5 +165,51 @@ def find_maps(query):
                     results.append(m)
         except Exception as e:
             errors.append(f"{name}: {type(e).__name__}")
+    _fill_series_credit(results)
     results.sort(key=rank, reverse=True)
     return results[:7], errors
+
+
+def _series(title):
+    """'Battle of Jena-Auerstedt - Map03' -> 'battle of jena-auerstedt'; None if not a numbered set."""
+    m = re.match(r"(.+?)\s*[-–]?\s*map\s*\d+$", (title or "").strip(), re.I)
+    return m.group(1).strip().lower() if m else None
+
+
+def _fill_series_credit(results):
+    """A numbered map set on Commons often has the maker on one file only (L17: Map01 credited the
+    West Point atlas, Map03 had no credit). Give the uncredited ones the sibling's credit, marked."""
+    credits = {}
+    for m in results:
+        key = _series(m.get("title"))
+        if key and m.get("credit"):
+            credits.setdefault(key, m["credit"])
+    for m in results:
+        key = _series(m.get("title"))
+        if key and not m.get("credit") and key in credits:
+            m["credit"] = f"{credits[key]} (credit taken from another map in the same set)"
+
+
+PREVIEW_SIDE = 1200          # long side in pixels; about 1,000-1,500 input tokens per image
+PREVIEW_MAX_BYTES = 15_000_000
+
+
+def preview(m, max_side=PREVIEW_SIDE):
+    """Download a map image and return it as a base64 JPEG the model can look at, or raise."""
+    url = m.get("image_url")
+    if not url:
+        raise ValueError("no image")
+    r = requests.get(url, headers=UA, timeout=TIMEOUT, stream=True)
+    r.raise_for_status()
+    data = bytearray()
+    for chunk in r.iter_content(65536):
+        data += chunk
+        if len(data) > PREVIEW_MAX_BYTES:
+            raise ValueError("image too large")
+    img = Image.open(io.BytesIO(bytes(data)))
+    img.draft("RGB", (max_side, max_side))   # fast downscale for big JPEGs
+    img = img.convert("RGB")
+    img.thumbnail((max_side, max_side))
+    buf = io.BytesIO()
+    img.save(buf, "JPEG", quality=82)
+    return base64.b64encode(buf.getvalue()).decode("ascii")

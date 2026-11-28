@@ -94,9 +94,14 @@ as M3 and says "display: yes" or "display: link only".
   Show one or two maps; showing beats linking when the license allows it. Only results marked "display: yes" can be shown; the app adds the
   credit line and license under the image.
 - For "link only" results (non-commercial or unclear licenses), link the page instead.
-- Describe a map only from its title and description. Never claim it shows units, positions,
-  or times you haven't seen in its text, and say the map's date and maker matter: a map drawn
-  after the battle shows hindsight, not what the commander knew.
+- The app attaches a preview image of up to two maps (the best ones you can show). Look at
+  them before you choose: show the clearer one, and tie your narrative to what is drawn
+  ("the blue arrows on the map trace Davout's march"). Describe only what you can actually see;
+  if labels are too small to read, say so instead of guessing. For maps without a preview,
+  go by the title and description only.
+- A map is one mapmaker's reading. Don't treat unit positions on it as fact unless a source
+  agrees, and say the map's date and maker matter: a map drawn after the battle shows
+  hindsight, not what the commander knew.
 - Don't use maps from the David Rumsey Collection or other non-commercial licenses as images.
 - If no good map turns up, say so in one line and carry on; don't force a weak match."""
 
@@ -142,14 +147,18 @@ TOOLS = [{
     },
 }]
 
+MAX_PREVIEWS = 2   # per question, across all map searches
+
 def run_find_maps(query):
-    """Run the map search, register results in the session, and return text for the model."""
+    """Run the map search, register results in the session, and return the tool result content
+    (text plus preview images of the best maps) and the ids the staff can see."""
     found, errors = mapfinder.find_maps(query)
     reg = st.session_state.setdefault("maps", {})
-    lines = []
+    lines, new_ids = [], []
     for m in found:
         mid = f"M{len(reg) + 1}"
         reg[mid] = m
+        new_ids.append(mid)
         lines.append(f"{mid} | {m['title']} | {m['source']} | license: {m['license']} | "
                      f"display: {'yes' if m['display'] else 'link only'} | page: {m['page_url']}"
                      + (f"\n    {m['description']}" if m.get("description") else "")
@@ -164,7 +173,28 @@ def run_find_maps(query):
         lines.append("No maps found." + (f" Errors: {'; '.join(errors)}" if errors else ""))
     elif errors:
         lines.append(f"(Some sources failed: {'; '.join(errors)})")
-    return "\n".join(lines)
+    # Let the staff see the best displayable maps (L17: it could only go by titles).
+    content, seen = [], []
+    shown = [(mid, reg[mid]) for mid in new_ids if reg[mid]["display"]]
+    room = max(0, MAX_PREVIEWS - st.session_state.get("previews_sent", 0))
+    for mid, m in shown[:room + 1]:   # one spare try in case a download fails
+        if len(seen) >= room:
+            break
+        try:
+            data = mapfinder.preview(m)
+        except Exception as e:
+            lines.append(f"(Preview of {mid} unavailable: {type(e).__name__}; go by its title.)")
+            continue
+        content.append({"type": "text", "text": f"Preview of {mid}, {m['title']} (scaled down; "
+                                                 "fine print may be unreadable):"})
+        content.append({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
+                                                    "data": data}})
+        seen.append(mid)
+        st.session_state.previews_sent = st.session_state.get("previews_sent", 0) + 1
+    if seen:
+        lines.insert(0, f"You can see previews of {', '.join(seen)} below. Look at them before "
+                        "choosing which to show, and describe only what you can see.")
+    return [{"type": "text", "text": "\n".join(lines)}] + content, seen
 
 MAP_MARK = re.compile(r"^\s*\[MAP (M\d+)\]\s*$", re.M)
 MAP_INLINE = re.compile(r"\[MAP (M\d+)\]")
@@ -404,6 +434,7 @@ if prompt := (typed or starter):
     st.session_state.history.append({"role": "user", "content": prompt})
     log(f"## You\n{prompt}" + ("\n\n_(sample question)_" if starter and not typed else ""))
     compact_history(st.session_state.history)
+    st.session_state.previews_sent = 0   # map previews are capped per question
     with st.chat_message("user"):
         st.markdown(prompt)
 
@@ -464,8 +495,11 @@ if prompt := (typed or starter):
                     q = block.input.get("query", "")
                     status.write(f"Looking for maps: {q}")
                     log(f"_searching maps: {q}_")
+                    content, seen = run_find_maps(q)
+                    if seen:
+                        log(f"_map previews sent to the staff: {', '.join(seen)}_")
                     results.append({"type": "tool_result", "tool_use_id": block.id,
-                                    "content": run_find_maps(q)})
+                                    "content": content})
             if not results:
                 break
             st.session_state.history.append({"role": "user", "content": results})
