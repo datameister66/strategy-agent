@@ -19,7 +19,7 @@ def read_version(path="instructions.txt"):
     except OSError:
         return "", ""
     v = re.search(r"Instructions (v\d+(?:\.\d+)+)", head)
-    d = re.search(r"\u2192 v[\d.]+ \((\d{4}-\d{2}-\d{2})\)", head)   # newest change-log entry
+    d = re.search(r"\u2192 v[\d.]+ \((\d{4}-\d{2}-\d{2})[);]", head)   # newest change-log entry
     date = datetime.strptime(d.group(1), "%Y-%m-%d").strftime("%d %b %Y").lstrip("0") if d else ""
     return (v.group(1) if v else ""), date
 
