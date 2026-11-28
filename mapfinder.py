@@ -123,12 +123,43 @@ def search_loc(query, limit=3):
     return out
 
 
+CLEAN_MAKERS = ("united states military academy", "west point", "usma", "department of history",
+                "center of military history", "national park service", "nps.gov", "american battlefield")
+FOREIGN = re.compile(r"[ _(-](ru|de|fr|es|it|pl|uk|ja|zh|pt|nl|cs|hu|fi|sv|ko|ar|he|tr)\)?\.(svg|png|jpe?g)$", re.I)
+
+
+def rank(m):
+    """Higher is better. Clean modern situation maps (West Point, CMH, NPS) first; period
+    hand-drawn sketches, which cram a whole battle onto one sheet, after them; foreign-language
+    versions last."""
+    text = " ".join(str(m.get(k) or "") for k in ("title", "description", "credit")).lower()
+    score = 0
+    if any(k in text for k in CLEAN_MAKERS):
+        score += 3
+    if m.get("display"):
+        score += 1
+    if m.get("source") == "Library of Congress" or "sketch" in text or "hand-drawn" in text:
+        score -= 1
+    if FOREIGN.search(m.get("page_url") or "") or FOREIGN.search(m.get("image_url") or ""):
+        score -= 5
+    return score
+
+
 def find_maps(query):
-    """Search both sources. Returns (results, errors)."""
-    results, errors = [], []
-    for name, fn in (("Wikimedia Commons", search_commons), ("Library of Congress", search_loc)):
+    """Search both sources (Commons twice: as asked, and leaning to West Point atlas maps).
+    Returns (results ranked best first, errors)."""
+    results, errors, seen = [], [], set()
+    searches = (("Wikimedia Commons", lambda: search_commons(query)),
+                ("Wikimedia Commons (West Point)", lambda: search_commons(f"{query} West Point", limit=3)),
+                ("Library of Congress", lambda: search_loc(query)))
+    for name, fn in searches:
         try:
-            results.extend(fn(query))
+            for m in fn():
+                key = m.get("page_url") or m.get("image_url")
+                if key and key not in seen:
+                    seen.add(key)
+                    results.append(m)
         except Exception as e:
             errors.append(f"{name}: {type(e).__name__}")
-    return results, errors
+    results.sort(key=rank, reverse=True)
+    return results[:7], errors

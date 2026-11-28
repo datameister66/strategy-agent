@@ -91,7 +91,7 @@ battle, a campaign, terrain, or a staff ride. One or two searches per answer, wi
 queries ("Spotsylvania Mule Shoe 1864", "Battle of Jena 1806"). Each result has an id such
 as M3 and says "display: yes" or "display: link only".
 - To show a map, put the marker [MAP M3] on its own line where it belongs in the answer.
-  Show at most two maps. Only results marked "display: yes" can be shown; the app adds the
+  Show one or two maps; showing beats linking when the license allows it. Only results marked "display: yes" can be shown; the app adds the
   credit line and license under the image.
 - For "link only" results (non-commercial or unclear licenses), link the page instead.
 - Describe a map only from its title and description. Never claim it shows units, positions,
@@ -152,7 +152,14 @@ def run_find_maps(query):
         reg[mid] = m
         lines.append(f"{mid} | {m['title']} | {m['source']} | license: {m['license']} | "
                      f"display: {'yes' if m['display'] else 'link only'} | page: {m['page_url']}"
-                     + (f"\n    {m['description']}" if m.get("description") else ""))
+                     + (f"\n    {m['description']}" if m.get("description") else "")
+                     + (f"\n    To show this map, put this line on its own in your answer: [MAP {mid}]"
+                        if m["display"] else ""))
+    if any(m["display"] for m in found):
+        lines.insert(0, "Results are ranked best first. Show the best one or two maps marked "
+                        "'display: yes' by putting their [MAP Mn] line in your answer; the app draws "
+                        "the image and its credit line. Don't just link a map you can show. Link "
+                        "'link only' maps and any extras.")
     if not lines:
         lines.append("No maps found." + (f" Errors: {'; '.join(errors)}" if errors else ""))
     elif errors:
