@@ -11,6 +11,7 @@ st.set_page_config(page_title="Hammer & Anvil", page_icon="assets/logo_mark.png"
 from branding import apply_branding
 import userdocs
 import mapfinder
+import intent
 
 def read_version(path="instructions.txt"):
     """Version and date from the top of instructions.txt, e.g. ("v0.8", "26 Nov 2026")."""
@@ -422,20 +423,54 @@ STARTERS = [   # (button title, short text on the button, full question sent)
 def pick_starter(q):
     st.session_state.starter = q
 
+def open_intent_menu():
+    st.session_state.intent_menu = True
+
+def pick_intent(key, shown, brief):
+    st.session_state.starter = shown
+    st.session_state.starter_brief = brief
+    st.session_state.starter_tag = f"intent: {key}"
+    st.session_state.intent_menu = False
+
+def close_intent_menu():
+    st.session_state.intent_menu = False
+
+# A link like strategy-staff.streamlit.app/?start=intent opens the intent menu (from the video)
+if "came_from" not in st.session_state:
+    st.session_state.came_from = st.query_params.get("start", "")
+    if st.session_state.came_from == intent.LINK_PARAM:
+        st.session_state.intent_menu = True
+        log(f"_Arrived from a link: ?start={intent.LINK_PARAM}_")
+
 if not st.session_state.display and "starter" not in st.session_state:
-    st.caption("Not sure where to start? Pick one, or type your own below.")
-    cols = st.columns(2)
-    for i, (label, short, q) in enumerate(STARTERS):
-        with cols[i % 2]:
-            st.button(f"**{label}**  \n{short}", key=f"starter_{i}", on_click=pick_starter, args=(q,),
-                      help=q, width="stretch")
+    if st.session_state.get("intent_menu"):
+        st.markdown(f"**{intent.BUTTON}.** What would you like to do?")
+        for key, label, short, shown, brief in intent.OPTIONS:
+            st.button(f"**{label}**  \n{short}", key=f"intent_{key}", on_click=pick_intent,
+                      args=(key, shown, brief), width="stretch")
+        st.button("Back to all sample questions", key="intent_back", on_click=close_intent_menu)
+    else:
+        st.caption("Not sure where to start? Pick one, or type your own below.")
+        cols = st.columns(2)
+        for i, (label, short, q) in enumerate(STARTERS):
+            with cols[i % 2]:
+                st.button(f"**{label}**  \n{short}", key=f"starter_{i}", on_click=pick_starter,
+                          args=(q,), help=q, width="stretch")
+        st.button(f"**{intent.BUTTON}**  \n{intent.BUTTON_SHORT}", key="starter_intent",
+                  on_click=open_intent_menu, width="stretch")
 
 typed = st.chat_input("Ask the staff...")
 starter = st.session_state.pop("starter", None)
+brief = st.session_state.pop("starter_brief", None)
+tag = st.session_state.pop("starter_tag", "sample question")
+if typed:
+    brief, tag = None, ""
 if prompt := (typed or starter):
     st.session_state.display.append(("user", prompt))
-    st.session_state.history.append({"role": "user", "content": prompt})
-    log(f"## You\n{prompt}" + ("\n\n_(sample question)_" if starter and not typed else ""))
+    # The staff sees the app's brief with the message; the user sees only their message.
+    content = prompt + ("\n\n" + brief if brief else "")
+    st.session_state.history.append({"role": "user", "content": content})
+    log(f"## You\n{prompt}" + (f"\n\n_({tag})_" if starter and not typed else ""))
     compact_history(st.session_state.history)
     st.session_state.previews_sent = 0   # map previews are capped per question
     with st.chat_message("user"):
