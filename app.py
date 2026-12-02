@@ -106,6 +106,20 @@ as M3 and says "display: yes" or "display: link only".
 - Don't use maps from the David Rumsey Collection or other non-commercial licenses as images.
 - If no good map turns up, say so in one line and carry on; don't force a weak match."""
 
+# Sites the web search never returns (the API matches each entry and all its subdomains).
+# Fan wikis, plot-summary sites, forums, and Wikipedia mirrors: tester logs L9, L10, L18
+# and L19 cited them when an encyclopedia, an official history or Wikipedia itself had the fact.
+BLOCKED_DOMAINS = [
+    "fandom.com",                    # fan wikis, incl. civilwar-history / military-history.fandom.com (L10, L19)
+    "wikia.com",                     # fandom's old domain
+    "wikia.org",
+    "tvtropes.org",                  # fan wiki
+    "moviepooper.com",               # plot-summary site (L9)
+    "proboards.com",                 # hosted forums, incl. lbha.proboards.com (L18)
+    "wikiwand.com",                  # Wikipedia mirror; use Wikipedia itself
+    "solarspell-dls.sfis.asu.edu",   # offline Wikipedia mirror (L18)
+]
+
 TOOLS = [{
     "name": "search_doctrine",
     "description": "Keyword search over the project library: FM 3-0 (2025), JP 5-0 (2020), "
@@ -137,6 +151,8 @@ TOOLS = [{
     "type": "web_search_20250305",
     "name": "web_search",
     "max_uses": 5,
+    # Never return results from these sites (subdomains included). See BLOCKED_DOMAINS.
+    "blocked_domains": BLOCKED_DOMAINS,
 }, {
     "name": "find_maps",
     "description": ("Search Wikimedia Commons and the Library of Congress for historical maps "
