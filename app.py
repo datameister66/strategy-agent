@@ -127,6 +127,8 @@ TOOLS = [{
                    "ADP 3-90 Offense and Defense (2019; definitions, purposes and characteristics "
                    "of the offense and defense), FM 3-90 Tactics (2023; forms of maneuver, "
                    "offensive, defensive, and enabling tasks, control measures), "
+                   "FM 5-0 Planning and Orders Production (May 2022; MDMP, Army design methodology, "
+                   "commander's intent, and the WARNORD, OPORD, and FRAGORD formats in Appendix D), "
                    "ATP 5-0.2-1 (Staff Reference Guide, 2020; MDMP and wargaming), Eikmeier's "
                    "2017 lecture series (operational art vs. science, operational art vs. operational level, "
                    "operational design, RAFT, and the COG method; practitioner, not doctrine) and his JFQ "
