@@ -12,6 +12,7 @@ from branding import apply_branding
 import userdocs
 import mapfinder
 import intent
+import appcheck
 
 def read_version(path="instructions.txt"):
     """Version and date from the top of instructions.txt, e.g. ("v0.8", "26 Nov 2026")."""
@@ -119,6 +120,7 @@ BLOCKED_DOMAINS = [
     "wikiwand.com",                  # Wikipedia mirror; use Wikipedia itself
     "solarspell-dls.sfis.asu.edu",   # offline Wikipedia mirror (L18)
     "translate.goog",                # Google Translate proxy copies of other sites (L21)
+    "landsurvival.com",              # hosts an old Wikipedia for Schools copy (L23)
 ]
 
 TOOLS = [{
@@ -499,6 +501,10 @@ if prompt := (typed or starter):
         status = st.status("The staff is working...", expanded=False)
         parts = []
         web_sources = {}   # url -> title, from web search citations
+        # What the draft may quote from: the user's words, earlier turns, library passages,
+        # and the text the web citations point to (appcheck.py).
+        corpus = [content] + [t for _, t in st.session_state.display]
+        checked = False    # the app check runs at most once per question
         while True:
             msg = client.messages.create(
                 model="claude-sonnet-5-5",
@@ -521,6 +527,8 @@ if prompt := (typed or starter):
                 if block.type == "text":
                     texts.append(block.text)   # web citations split text into many blocks
                     for c in (getattr(block, "citations", None) or []):
+                        if getattr(c, "cited_text", None):
+                            corpus.append(c.cited_text)
                         url = getattr(c, "url", None)
                         if url and url not in web_sources:
                             web_sources[url] = getattr(c, "title", None) or url
@@ -538,6 +546,15 @@ if prompt := (typed or starter):
                 parts.append("_[Answer cut off: hit the length limit]_")
             if msg.stop_reason == "pause_turn":
                 continue   # long server-side search turn; send it back as-is to resume
+            if msg.stop_reason == "end_turn" and not checked:
+                checked = True
+                note = appcheck.review("\n\n".join(parts), corpus)
+                if note:
+                    log(f"_app check: {note['log']}; sent back for one more pass ({note['detail']})_")
+                    status.write("Checking the draft against its sources...")
+                    st.session_state.history.append({"role": "user", "content": note["text"]})
+                    parts, web_sources = [], {}
+                    continue
             if msg.stop_reason != "tool_use":
                 break
             results = []
@@ -546,8 +563,10 @@ if prompt := (typed or starter):
                     q = block.input["query"]
                     status.write(f"Searching library: {q}")
                     log(f"_searching library: {q}_")
+                    found = search_doctrine(q)
+                    corpus.append(found)
                     results.append({"type": "tool_result", "tool_use_id": block.id,
-                                    "content": search_doctrine(q)})
+                                    "content": found})
                 elif block.type == "tool_use" and block.name == "find_maps":
                     q = block.input.get("query", "")
                     status.write(f"Looking for maps: {q}")
