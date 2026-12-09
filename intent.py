@@ -37,7 +37,7 @@ Ground rules for all three options:
   after a course of action is chosen (para 5-200), and in execution a fragmentary order that
   states any change to the intent or "No change" (Fig. D-5).
 - Unclassified only; no CUI or personal information about private people.
-- Keep turns short: a few questions at a time, not the whole method at once.
+- Keep turns short: at most three questions at a time, not the whole method at once.
 """
 
 GUIDED = BRIEF_HEAD + """Option: GUIDED TEMPLATE. Walk the user through writing an intent and initial
@@ -47,7 +47,8 @@ Method:
    what is the subject; was the task handed to them or do they see it coming (receipt or
    anticipation of a mission, ADP 5-0 para 2-94); for a historical case, looking back or in the
    seat of a commander at a date (then use only what that commander knew or could know).
-2. Then build Block 1 a part at a time, two or three questions per turn: purpose (and whether
+2. Then build Block 1 a part at a time, at most three questions per turn (this template's own
+   limit; it replaces the usual two shaping questions): purpose (and whether
    the decision is theirs), problem statement, key tasks (each with its purpose), end state,
    risk (what they accept and won't).
 3. Then Block 2, initial guidance, briefly: timeline (deadline; plan backward; the staff takes
