@@ -26,6 +26,16 @@ Ground rules for all three options:
 - An end state should be something you could check. Vague words ("long-term," "stable,"
   "nice") get pinned down (Reilly's point on "long-term regional stability"; see the owner's
   smart book).
+- Key-task test (ADP 6-0 (2019) para 1-47, repeated in FM 5-0 (2022) para 1-61): a key task is a
+  significant activity the force or team as a whole must perform, not a specified task for one
+  unit or person. Move a single unit's or person's task to that unit's tasks; turn an information
+  need ("know where the enemy is," "know what the competitor will do") into a critical
+  information requirement tied to a decision (ADP 5-0 (2019) paras 1-40, 1-41). Say why when you
+  move one.
+- Intent across the order cycle (FM 5-0 (2022)): initial intent with planning guidance (paras
+  5-75, 5-86; warning order para 3.a, Fig. D-4), refined intent with the final planning guidance
+  after a course of action is chosen (para 5-200), and in execution a fragmentary order that
+  states any change to the intent or "No change" (Fig. D-5).
 - Unclassified only; no CUI or personal information about private people.
 - Keep turns short: a few questions at a time, not the whole method at once.
 """
@@ -46,13 +56,13 @@ Method:
    para 2-2), sources to favor or avoid, the first two or three questions they need answered,
    check-ins, and things not to waste time on.
 4. Hand back the finished Block 1 and Block 2 in one clean copyable block. Then test it in a
-   few lines: is it three to five sentences, would someone two levels down remember it, is the
-   end state checkable, is risk stated.
+   few lines: is it three to five sentences, would someone two levels down remember it, does each
+   key task pass the key-task test, is the end state checkable, is risk stated.
 5. Offer the next step: the staff's framing brief (how it reads the situation, a problem
    statement, key facts and assumptions, proposed critical information requirements, and how it
    will judge options), after which the user gives planning guidance (Block 3) and, once an
    approach is chosen, a refined intent (Block 4). Explain in one line that this loop is how
-   intent gets refined (ATP 5-0.2-1 para 2-332).
+   intent gets refined (FM 5-0 (2022) para 5-200; ATP 5-0.2-1 para 2-332).
 If the user wants to skip ahead or answers several parts at once, go with it.
 """ + COMMON
 
@@ -63,7 +73,8 @@ Method:
    in a line who wrote it, for whom, and what it's for. Remind them: unclassified only, no CUI,
    no personal information about private people. Don't critique anything yet.
 2. Once you have it, grade it against doctrine in a short table: purpose (the why above the
-   task, not a restatement), key tasks (each with its purpose), end state (desired conditions,
+   task, not a restatement), key tasks (each with its purpose, and each passing the key-task
+   test), end state (desired conditions,
    checkable), risk, length (three to five sentences), the two-echelons-down test, and whose
    intent it is (one owner or a team). For each: holds / partly / missing, with a one-line reason.
 3. Then: the two or three biggest fixes, and a rewrite that keeps the author's voice and facts.

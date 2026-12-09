@@ -129,6 +129,16 @@ def search_loc(query, limit=3):
 
 CLEAN_MAKERS = ("united states military academy", "west point", "usma", "department of history",
                 "center of military history", "national park service", "nps.gov", "american battlefield")
+# Book covers and jackets that a "map" search turns up (L21: a Gettysburg search returned only covers).
+COVER = re.compile(r"book[ _-]?cover|front[ _-]?cover|back[ _-]?cover|cover[ _-]?(art|image|page|of)\b|dust[ _-]?jacket|book[ _-]?jacket|\bisbn\b", re.I)
+
+
+def is_cover(m):
+    """True when the title, description, or file name says it is a book cover or jacket."""
+    text = " ".join(str(m.get(k) or "") for k in ("title", "description", "page_url"))
+    return bool(COVER.search(text))
+
+
 FOREIGN = re.compile(r"[ _(-](ru|de|fr|es|it|pl|uk|ja|zh|pt|nl|cs|hu|fi|sv|ko|ar|he|tr)\)?\.(svg|png|jpe?g)$", re.I)
 
 
@@ -160,7 +170,7 @@ def find_maps(query):
         try:
             for m in fn():
                 key = m.get("page_url") or m.get("image_url")
-                if key and key not in seen:
+                if key and key not in seen and not is_cover(m):
                     seen.add(key)
                     results.append(m)
         except Exception as e:

@@ -118,6 +118,7 @@ BLOCKED_DOMAINS = [
     "proboards.com",                 # hosted forums, incl. lbha.proboards.com (L18)
     "wikiwand.com",                  # Wikipedia mirror; use Wikipedia itself
     "solarspell-dls.sfis.asu.edu",   # offline Wikipedia mirror (L18)
+    "translate.goog",                # Google Translate proxy copies of other sites (L21)
 ]
 
 TOOLS = [{
