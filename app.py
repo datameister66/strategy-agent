@@ -109,7 +109,17 @@ as M3 and says "display: yes" or "display: link only".
   agrees, and say the map's date and maker matter: a map drawn after the battle shows
   hindsight, not what the commander knew.
 - Don't use maps from the David Rumsey Collection or other non-commercial licenses as images.
-- If no good map turns up, say so in one line and carry on; don't force a weak match."""
+- If no good map turns up, say so in one line and carry on; don't force a weak match.
+
+## Answer layout (app version)
+The app lays out analysis answers as a staff product. For any analysis answer (not a short
+lookup), open with one or two sentences labeled exactly **BLUF:** (not "Short answer"). When
+the answer keeps the three layers apart, give each its own heading, by these names:
+### What happened
+### What they knew then
+### What we know now
+Put each layer's text under its heading; other sections keep headings of your choosing.
+Lookups and short replies need none of this."""
 
 # Sites the web search never returns (the API matches each entry and all its subdomains).
 # Fan wikis, plot-summary sites, forums, and Wikipedia mirrors: tester logs L9, L10, L18
@@ -473,22 +483,24 @@ if "came_from" not in st.session_state:
         st.session_state.intent_menu = True
         log(f"_Arrived from a link: ?start={intent.LINK_PARAM}_")
 
+starter_slot = st.empty()   # cleared as soon as a question is asked
 if not st.session_state.display and "starter" not in st.session_state:
-    if st.session_state.get("intent_menu"):
-        st.markdown(f"**{intent.BUTTON}.** What would you like to do?")
-        for key, label, short, shown, brief in intent.OPTIONS:
-            st.button(f"**{label}**  \n{short}", key=f"intent_{key}", on_click=pick_intent,
-                      args=(key, shown, brief), width="stretch")
-        st.button("Back to all sample questions", key="intent_back", on_click=close_intent_menu)
-    else:
-        st.caption("Not sure where to start? Pick one, or type your own below.")
-        cols = st.columns(2)
-        for i, (label, short, q) in enumerate(STARTERS):
-            with cols[i % 2]:
-                st.button(f"**{label}**  \n{short}", key=f"starter_{i}", on_click=pick_starter,
-                          args=(q,), help=q, width="stretch")
-        st.button(f"**{intent.BUTTON}**  \n{intent.BUTTON_SHORT}", key="starter_intent",
-                  on_click=open_intent_menu, width="stretch")
+    with starter_slot.container():
+        if st.session_state.get("intent_menu"):
+            st.markdown(f"**{intent.BUTTON}.** What would you like to do?")
+            for key, label, short, shown, brief in intent.OPTIONS:
+                st.button(f"**{label}**  \n{short}", key=f"intent_{key}", on_click=pick_intent,
+                          args=(key, shown, brief), width="stretch")
+            st.button("Back to all sample questions", key="intent_back", on_click=close_intent_menu)
+        else:
+            st.caption("Not sure where to start? Pick one, or type your own below.")
+            cols = st.columns(2)
+            for i, (label, short, q) in enumerate(STARTERS):
+                with cols[i % 2]:
+                    st.button(f"**{label}**  \n{short}", key=f"starter_{i}", on_click=pick_starter,
+                              args=(q,), help=q, width="stretch")
+            st.button(f"**{intent.BUTTON}**  \n{intent.BUTTON_SHORT}", key="starter_intent",
+                      on_click=open_intent_menu, width="stretch")
 
 typed = st.chat_input("Ask the staff...")
 starter = st.session_state.pop("starter", None)
@@ -497,6 +509,7 @@ tag = st.session_state.pop("starter_tag", "sample question")
 if typed:
     brief, tag = None, ""
 if prompt := (typed or starter):
+    starter_slot.empty()
     st.session_state.display.append(("user", prompt))
     # The staff sees the app's brief with the message; the user sees only their message.
     content = prompt + ("\n\n" + brief if brief else "")

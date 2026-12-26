@@ -134,7 +134,7 @@ def _chip_plain(s):
 
 _HEAD = re.compile(r"^\s{0,3}(?:#{1,4}\s+(?P<h>.+?)\s*#*\s*$|\*\*(?P<b>[^*]{1,90})\*\*\s*[:.]?\s*(?P<rest>.*)$)")
 _KINDS = [
-    ("bluf", re.compile(r"^\W*(?:bluf|bottom line(?: up front)?)\W*$", re.I), "BLUF"),
+    ("bluf", re.compile(r"^\W*(?:bluf|bottom line(?: up front)?|short answer)\W*$", re.I), "BLUF"),
     ("happened", re.compile(r"^\W*(?:\d+\W+)?what happened\b", re.I), "What happened"),
     ("knew", re.compile(r"^\W*(?:\d+\W+)?what (?:they|[A-Z][\w'.]+(?:\s[A-Z][\w'.]+)?|the commanders?) "
                         r"(?:knew|could know|could have known)\b", re.I), None),
