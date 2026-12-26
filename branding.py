@@ -1,105 +1,97 @@
-"""Hammer & Anvil branding for the Streamlit app.
+"""Sand Table branding for the Streamlit app.
 
-Usage, near the top of your main app file (after st.set_page_config):
-
-    from branding import apply_branding, staff_status
-    apply_branding()
-
-Optional, to show the staff at work while the agent runs:
-
-    with staff_status() as status:
-        response = run_agent(prompt)   # your existing call
-        status.update(label="Staff work complete", state="complete")
+Brand: Sand Table. Tagline: "Where the plan is tested." Line under the wordmark:
+"Disciplined judgment. Made visible."
+Look: intellectual authority (serif headlines, restrained type), analytical clarity (exhibits),
+military authenticity only where it serves (unit-symbol colors live inside maps and diagrams).
 """
-import random
 from pathlib import Path
 import streamlit as st
 
-APP_NAME = "Hammer & Anvil"
-TAGLINE = "Bring history's battles to life — and see what they teach."
-KICKER = "Military history · Strategy · Modern US doctrine"
-LOGO = "assets/logo_mark.svg"
+APP_NAME = "Sand Table"
+TAGLINE = "Where the plan is tested."
+LINE = "Disciplined judgment. Made visible."
+LOGO = "assets/sandtable_mark.svg"
 
-STAFF_STEPS = [
-    "Historian: setting the period context…",
-    "Doctrine SME: pulling the doctrinal anchors…",
-    "Systems Analyst: mapping the center of gravity…",
-    "Decision Analyst: weighing the choices…",
-    "Red Team: checking assumptions and bias…",
-    "Storyteller: drafting the story…",
-]
-
-LOADING_LINES = [
-    "Everything in war is very simple, but the simplest thing is difficult. — Clausewitz",
-    "Amateurs talk strategy; professionals talk logistics. — attributed, origin uncertain",
-    "In preparing for battle I have always found that plans are useless, but planning is indispensable. — Eisenhower",
+# The four pillars: what each answer promises.
+PILLARS = [
+    ("Rigor", "Evidence before assertion."),
+    ("Perspective", "Context before judgment."),
+    ("Candor", "Challenge before agreement."),
+    ("Decision", "Decision before description."),
 ]
 
 _CSS = """
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Source+Serif+4:ital,wght@0,400;1,400&display=swap');
-.ha-hero {
-  border: 1px solid #2C333B;
-  border-left: 5px solid #4FA3E0;
-  border-radius: 6px;
-  padding: 1.1rem 1.4rem 1.2rem;
-  margin-bottom: 1.2rem;
-  background:
-    radial-gradient(circle at 92% 20%, rgba(217,72,59,0.14), transparent 40%),
-    repeating-radial-gradient(circle at 85% 120%, transparent 0 22px, rgba(232,226,212,0.045) 22px 23px),
-    #1A1E23;
+@import url('https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap');
+.st-hero {
+  display: flex; align-items: center; gap: 1.2rem;
+  padding: 1.4rem 0 1.2rem; margin-bottom: 0.6rem; border-bottom: 1px solid #D5DBE2;
 }
-.ha-row { display: flex; align-items: center; gap: 1.1rem; }
-.ha-mark { flex: 0 0 auto; width: clamp(64px, 12vw, 104px); height: auto; }
-.ha-kicker {
-  font-size: 0.72rem; letter-spacing: 0.18em; text-transform: uppercase;
-  color: #D9483B; margin: 0 0 0.25rem 0; font-weight: 600;
+.st-mark { flex: 0 0 auto; width: clamp(56px, 9vw, 76px); height: auto; }
+.st-title {
+  font-family: 'Source Serif 4', Georgia, serif !important; font-weight: 600 !important;
+  font-size: clamp(2rem, 5.5vw, 2.9rem); line-height: 1.02; letter-spacing: -0.01em;
+  color: #14335C !important; margin: 0; padding: 0;
 }
-.ha-title {
-  font-family: 'Saira Stencil One', Impact, sans-serif !important;
-  font-size: clamp(2rem, 6vw, 3.2rem); line-height: 1.05;
-  color: #E8E2D4; margin: 0; letter-spacing: 0.02em;
-}
-.ha-title .amp { color: #4FA3E0; }
-.ha-tagline {
+.st-tagline {
   font-family: 'Source Serif 4', Georgia, serif; font-style: italic;
-  font-size: 1.15rem; color: #C9C2B3; margin: 0.35rem 0 0 0;
+  font-size: 1.2rem; color: #2B3A4A; margin: 0.25rem 0 0 0;
 }
-.ha-version {
-  font-family: 'JetBrains Mono', monospace; font-size: 0.78rem;
-  letter-spacing: 0.06em; text-transform: uppercase; color: #9AA3AD; margin: 0.4rem 0 0 0;
+.st-line {
+  font-family: 'Inter', sans-serif; font-size: 0.82rem; font-weight: 500;
+  color: #5B6670; margin: 0.35rem 0 0 0;
+}
+.st-version {
+  font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; letter-spacing: 0.04em;
+  color: #6B7682; margin: 0.25rem 0 0 0;
+}
+.st-pillars {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0;
+  border-top: 2px solid #14335C; margin: 0.4rem 0 1.4rem;
+}
+.st-pillar { padding: 0.7rem 0.9rem 0.2rem 0; }
+.st-pillar + .st-pillar { padding-left: 0.9rem; border-left: 1px solid #D5DBE2; }
+.st-pillar b {
+  display: block; font: 600 0.72rem 'Inter', sans-serif; letter-spacing: 0.14em;
+  text-transform: uppercase; color: #14335C;
+}
+.st-pillar span {
+  display: block; font: italic 400 1rem/1.35 'Source Serif 4', Georgia, serif; color: #2B3A4A;
+  margin-top: 0.2rem;
+}
+@media (max-width: 640px) {
+  .st-pillars { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .st-pillar:nth-child(3) { padding-left: 0; border-left: 0; }
 }
 </style>
 """
 
+
 def apply_branding(show_hero: bool = True, version: str = "") -> None:
-    """Logo in the sidebar/top-left, fonts, and the hero header (with an optional version line)."""
+    """Corner logo, fonts, and the masthead (with an optional version line)."""
     st.logo(LOGO, size="large")
     st.markdown(_CSS, unsafe_allow_html=True)
     if show_hero:
-        svg = Path(LOGO).read_text(encoding="utf-8").replace("<svg ", '<svg class="ha-mark" ', 1)
+        svg = Path(LOGO).read_text(encoding="utf-8").replace("<svg ", '<svg class="st-mark" ', 1)
         svg = " ".join(svg.split())  # one line, so Streamlit's markdown leaves it alone
         st.markdown(
             f"""
-<div class="ha-hero">
-  <p class="ha-kicker">{KICKER}</p>
-  <div class="ha-row">
-    {svg}
-    <div>
-      <h1 class="ha-title">Hammer <span class="amp">&amp;</span> Anvil</h1>
-      <p class="ha-tagline">{TAGLINE}</p>
-      {f'<p class="ha-version">{version}</p>' if version else ''}
-    </div>
+<div class="st-hero">
+  {svg}
+  <div>
+    <h1 class="st-title">{APP_NAME}</h1>
+    <p class="st-tagline">{TAGLINE}</p>
+    <p class="st-line">{LINE}</p>
+    {f'<p class="st-version">{version}</p>' if version else ''}
   </div>
 </div>
 """,
             unsafe_allow_html=True,
         )
 
-def staff_status():
-    """Status panel that names each staff section while the agent works."""
-    status = st.status(random.choice(LOADING_LINES), expanded=True)
-    with status:
-        for step in STAFF_STEPS:
-            st.write(step)
-    return status
+
+def show_pillars() -> None:
+    """The four pillars, for the start screen."""
+    cells = "".join(f'<div class="st-pillar"><b>{n}</b><span>{p}</span></div>' for n, p in PILLARS)
+    st.markdown(f'<div class="st-pillars">{cells}</div>', unsafe_allow_html=True)

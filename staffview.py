@@ -1,9 +1,9 @@
-"""Hammer & Anvil: how the staff's answers look (Level 1 presentation).
+"""Sand Table: how the staff's answers look (Level 1 presentation).
 
 - Type and color system: stencil for the wordmark only, Source Serif 4 for the staff's
   narrative, Inter for the interface, JetBrains Mono for times, grid references and citations.
-  Colors follow NATO symbology: blue friendly (actions), red hostile (alerts), yellow unknown
-  ("then", web, "verify").
+  Navy anchor on warm white; amber marks "then" and "verify". Unit-symbol colors (blue
+  friendly, red hostile) are kept for maps and diagrams.
 - UNCLASSIFIED banner at the top and bottom of every page.
 - Answers rendered as staff products: a BLUF box, the three layers (what happened / what they
   knew / what we know now) as color-coded sections, and doctrine citations as chips.
@@ -25,7 +25,7 @@ CSS = """
 html, body, [data-testid="stApp"], button, input, textarea { font-family: 'Inter', system-ui, sans-serif; }
 
 /* UNCLASSIFIED marking, top and bottom of every page */
-[data-testid="stHeader"] { background: #15181C; }
+[data-testid="stHeader"] { background: #FBFAF7; }
 [data-testid="stHeader"]::before {
   content: "UNCLASSIFIED"; position: absolute; top: 0; left: 0; right: 0; height: 20px;
   background: #007A33; color: #FFFFFF; text-align: center; pointer-events: none; z-index: 1;
@@ -39,17 +39,17 @@ html, body, [data-testid="stApp"], button, input, textarea { font-family: 'Inter
 /* Chat messages */
 [data-testid="stChatMessage"] { background: transparent; padding-left: 0; padding-right: 0; }
 [class*="st-key-ha-user"] {
-  background: #22303D; border-radius: 10px 10px 2px 10px; padding: 0.7rem 1rem;
+  background: #EEF1F4; border-radius: 10px 10px 2px 10px; padding: 0.7rem 1rem;
 }
 [class*="st-key-ha-answer"] [data-testid="stMarkdownContainer"] p,
 [class*="st-key-ha-answer"] [data-testid="stMarkdownContainer"] li,
 [class*="st-key-ha-live"] [data-testid="stMarkdownContainer"] p,
 [class*="st-key-ha-live"] [data-testid="stMarkdownContainer"] li {
-  font-family: 'Source Serif 4', Georgia, serif; font-size: 1.06rem; line-height: 1.65;
+  font-family: 'Source Serif 4', Georgia, serif; font-size: 1.06rem; line-height: 1.65; color: #14202B;
 }
 [class*="st-key-ha-answer"] h1, [class*="st-key-ha-answer"] h2,
 [class*="st-key-ha-answer"] h3, [class*="st-key-ha-answer"] h4 {
-  font-family: 'Inter', sans-serif; font-weight: 600; letter-spacing: 0.01em;
+  font-family: 'Source Serif 4', Georgia, serif; font-weight: 600; color: #14335C;
 }
 [class*="st-key-ha-answer"] code, [class*="st-key-ha-answer"] table {
   font-family: 'JetBrains Mono', monospace;
@@ -58,38 +58,39 @@ html, body, [data-testid="stApp"], button, input, textarea { font-family: 'Inter
 
 /* Section labels */
 .ha-label {
-  font: 600 0.72rem 'Inter', sans-serif; letter-spacing: 0.16em; text-transform: uppercase;
+  font: 600 0.72rem 'Inter', sans-serif; letter-spacing: 0.14em; text-transform: uppercase;
   margin: 0 0 0.35rem 0;
 }
-.ha-label-bluf { color: #7DBBEA; }
-.ha-label-happened { color: #C9C2B3; }
-.ha-label-knew { color: #E0B341; }
-.ha-label-now { color: #7DBBEA; }
+.ha-label-bluf { color: #14335C; }
+.ha-label-happened { color: #4A5560; }
+.ha-label-knew { color: #8A5A0B; }
+.ha-label-now { color: #14335C; }
 .ha-byline {
-  font: 600 0.72rem 'Inter', sans-serif; letter-spacing: 0.16em; color: #D9483B; margin-bottom: 0.2rem;
+  font: 600 0.72rem 'Inter', sans-serif; letter-spacing: 0.14em; color: #5B6670; margin-bottom: 0.2rem;
 }
 
 /* BLUF box */
 [class*="st-key-ha-bluf"] {
-  background: #15181C; border: 1px solid #33506A; border-radius: 8px; padding: 0.9rem 1.1rem;
+  background: #FFFFFF; border: 1px solid #C9D4E2; border-top: 3px solid #14335C;
+  border-radius: 4px; padding: 0.9rem 1.1rem;
 }
 [class*="st-key-ha-bluf"] [data-testid="stMarkdownContainer"] p { font-size: 1.15rem; }
 
 /* The three layers */
 [class*="st-key-ha-happened"], [class*="st-key-ha-knew"], [class*="st-key-ha-now"] {
-  background: #1E2329; border-radius: 8px; padding: 0.8rem 1rem;
+  background: #FFFFFF; border: 1px solid #E1E5EA; border-radius: 4px; padding: 0.8rem 1rem;
 }
-[class*="st-key-ha-happened"] { border-top: 3px solid #C9C2B3; }
-[class*="st-key-ha-knew"] { border-top: 3px solid #E0B341; }
-[class*="st-key-ha-now"] { border-top: 3px solid #4FA3E0; }
+[class*="st-key-ha-happened"] { border-top: 3px solid #8C96A0; }
+[class*="st-key-ha-knew"] { border-top: 3px solid #C08A2E; }
+[class*="st-key-ha-now"] { border-top: 3px solid #14335C; }
 
 /* Staff status strip */
-[data-testid="stExpander"] details { border-color: #2C333B; background: #1A1E23; }
-[data-testid="stExpander"] summary p { font: 500 0.8rem 'JetBrains Mono', monospace; letter-spacing: 0.04em; }
-[data-testid="stExpanderDetails"] p { font: 400 0.78rem/1.6 'JetBrains Mono', monospace; color: #9AA3AD; }
+[data-testid="stExpander"] details { border-color: #D5DBE2; background: #FFFFFF; }
+[data-testid="stExpander"] summary p { font: 500 0.8rem 'JetBrains Mono', monospace; letter-spacing: 0.02em; }
+[data-testid="stExpanderDetails"] p { font: 400 0.78rem/1.6 'JetBrains Mono', monospace; color: #5B6670; }
 
 /* Streaming cursor */
-.ha-cursor { display: inline-block; width: 0.5em; height: 1.05em; background: #4FA3E0;
+.ha-cursor { display: inline-block; width: 0.5em; height: 1.05em; background: #14335C;
   margin-left: 2px; vertical-align: -0.15em; animation: ha-blink 1s steps(1) infinite; }
 @keyframes ha-blink { 50% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .ha-cursor { animation: none; } }

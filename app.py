@@ -7,8 +7,8 @@ import anthropic
 from dotenv import load_dotenv
 from rank_bm25 import BM25Okapi
 
-st.set_page_config(page_title="Hammer & Anvil", page_icon="assets/logo_mark.png")
-from branding import apply_branding
+st.set_page_config(page_title="Sand Table", page_icon="assets/sandtable_mark.png")
+from branding import apply_branding, show_pillars
 import userdocs
 import mapfinder
 import intent
@@ -31,7 +31,7 @@ VERSION_LABEL = " · ".join(x for x in (APP_VERSION and f"Version {APP_VERSION[1
 apply_branding(version=VERSION_LABEL)
 staffview.inject_css()
 
-AVATARS = {"assistant": "assets/logo_mark.png", "user": ":material/person:"}
+AVATARS = {"assistant": "assets/sandtable_mark.png", "user": ":material/person:"}
 
 load_dotenv()
 
@@ -373,7 +373,7 @@ if "history" not in st.session_state:
     st.session_state.log_path = (
         Path("logs") / f"{datetime.now():%Y-%m-%d_%H%M%S}_{tester}.md")
     with open(st.session_state.log_path, "a", encoding="utf-8") as f:
-        f.write(f"_App: Hammer & Anvil {APP_VERSION or '(no version)'} ({APP_DATE or 'no date'})_\n\n")
+        f.write(f"_App: Sand Table {APP_VERSION or '(no version)'} ({APP_DATE or 'no date'})_\n\n")
 
 def log(text):
     with open(st.session_state.log_path, "a", encoding="utf-8") as f:
@@ -493,6 +493,7 @@ if not st.session_state.display and "starter" not in st.session_state:
                           args=(key, shown, brief), width="stretch")
             st.button("Back to all sample questions", key="intent_back", on_click=close_intent_menu)
         else:
+            show_pillars()
             st.caption("Not sure where to start? Pick one, or type your own below.")
             cols = st.columns(2)
             for i, (label, short, q) in enumerate(STARTERS):

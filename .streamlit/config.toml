@@ -1,9 +1,11 @@
 [theme]
-base = "dark"
-primaryColor = "#4FA3E0"
-backgroundColor = "#15181C"
-secondaryBackgroundColor = "#1E2329"
-textColor = "#E8E2D4"
+# Sand Table: restrained and authoritative. Navy anchor on warm white; unit-symbol colors
+# (blue friendly, red hostile) appear only inside maps and diagrams.
+base = "light"
+primaryColor = "#14335C"
+backgroundColor = "#FBFAF7"
+secondaryBackgroundColor = "#EEF1F4"
+textColor = "#14202B"
 font = "sans serif"
 
 [server]

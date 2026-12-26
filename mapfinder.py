@@ -17,7 +17,7 @@ import re
 import requests
 from PIL import Image
 
-UA = {"User-Agent": "HammerAndAnvil/0.9 (strategy-staff.streamlit.app; map finder)"}
+UA = {"User-Agent": "SandTable/0.10 (strategy-staff.streamlit.app; map finder)"}
 TIMEOUT = 12
 
 
