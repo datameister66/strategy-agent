@@ -1,4 +1,4 @@
-import json, os, re, base64
+import json, os, re, base64, time
 from datetime import datetime
 from pathlib import Path
 import requests
@@ -13,6 +13,7 @@ import userdocs
 import mapfinder
 import intent
 import appcheck
+import staffview
 
 def read_version(path="instructions.txt"):
     """Version and date from the top of instructions.txt, e.g. ("v0.8", "26 Nov 2026")."""
@@ -28,6 +29,9 @@ def read_version(path="instructions.txt"):
 APP_VERSION, APP_DATE = read_version()
 VERSION_LABEL = " · ".join(x for x in (APP_VERSION and f"Version {APP_VERSION[1:]}", APP_DATE) if x)
 apply_branding(version=VERSION_LABEL)
+staffview.inject_css()
+
+AVATARS = {"assistant": "assets/logo_mark.png", "user": ":material/person:"}
 
 load_dotenv()
 
@@ -233,7 +237,12 @@ def _inline_maps(text):
     return MAP_INLINE.sub(sub, text)
 
 def render_answer(text):
-    """Show an answer, replacing [MAP Mn] lines with the map image and its credit line."""
+    """Show a finished answer as a staff product: BLUF box, layer sections, citation chips
+    (staffview.py), with maps drawn in place."""
+    staffview.render(text, render_markdown)
+
+def render_markdown(text):
+    """Show markdown, replacing [MAP Mn] lines with the map image and its credit line."""
     reg = st.session_state.get("maps", {})
     pos = 0
     for m in MAP_MARK.finditer(text):
@@ -422,12 +431,13 @@ st.caption("Ask about a campaign, a battle, or your own problem. Unclassified on
            "Conversations are logged to improve the app during testing. "
            "Add your own documents in the sidebar.")
 
-for role, text in st.session_state.display:
-    with st.chat_message(role):
+for i, (role, text) in enumerate(st.session_state.display):
+    with st.chat_message(role, avatar=AVATARS[role]):
         if role == "assistant":
             render_answer(text)
         else:
-            st.markdown(text)
+            with st.container(key=f"ha-user-{i}"):
+                st.markdown(text)
 
 # --- Sample questions: shown until the first question is asked ---
 STARTERS = [   # (button title, short text on the button, full question sent)
@@ -494,11 +504,14 @@ if prompt := (typed or starter):
     log(f"## You\n{prompt}" + (f"\n\n_({tag})_" if starter and not typed else ""))
     compact_history(st.session_state.history)
     st.session_state.previews_sent = 0   # map previews are capped per question
-    with st.chat_message("user"):
-        st.markdown(prompt)
+    with st.chat_message("user", avatar=AVATARS["user"]):
+        with st.container(key=f"ha-user-{len(st.session_state.display) - 1}"):
+            st.markdown(prompt)
 
-    with st.chat_message("assistant"):
-        status = st.status("The staff is working...", expanded=False)
+    with st.chat_message("assistant", avatar=AVATARS["assistant"]):
+        status = st.status("Staff at work", expanded=False)
+        live = st.container(key="ha-live").empty()   # the answer as it streams in
+        counts = {"library": 0, "web": 0, "map": 0}
         parts = []
         web_sources = {}   # url -> title, from web search citations
         # What the draft may quote from: the user's words, earlier turns, library passages,
@@ -506,14 +519,31 @@ if prompt := (typed or starter):
         corpus = [content] + [t for _, t in st.session_state.display]
         checked = False    # the app check runs at most once per question
         while True:
-            msg = client.messages.create(
+            # Stream the reply so the user watches it being written; tool calls and the
+            # finished message are handled exactly as before.
+            with client.messages.stream(
                 model="claude-sonnet-5-5",
                 max_tokens=16000,
                 system=[{"type": "text", "text": instructions,
                          "cache_control": {"type": "ephemeral"}}],
                 tools=TOOLS,
                 messages=with_cache_breakpoint(st.session_state.history),
-            )
+            ) as stream:
+                current, last = "", 0.0
+                for ev in stream:
+                    if ev.type == "content_block_delta" and getattr(ev.delta, "type", "") == "text_delta":
+                        current += ev.delta.text
+                        if time.monotonic() - last > 0.08:
+                            staffview.render_live(live, "\n\n".join(parts + [current.strip()]))
+                            last = time.monotonic()
+                    elif ev.type == "content_block_stop":
+                        blk = stream.current_message_snapshot.content[ev.index]
+                        if blk.type == "server_tool_use" and blk.name == "web_search":
+                            q = (blk.input or {}).get("query", "")
+                            counts["web"] += 1
+                            status.write(f"HISTORIAN · web · {q}")
+                            log(f"_searching web: {q}_")
+                msg = stream.get_final_message()
             hist = st.session_state.history
             if hist and hist[-1]["role"] == "assistant":
                 hist[-1]["content"] = list(hist[-1]["content"]) + list(msg.content)  # resumed pause_turn
@@ -532,10 +562,6 @@ if prompt := (typed or starter):
                         url = getattr(c, "url", None)
                         if url and url not in web_sources:
                             web_sources[url] = getattr(c, "title", None) or url
-                elif block.type == "server_tool_use" and block.name == "web_search":
-                    q = block.input.get("query", "")
-                    status.write(f"Searching the web: {q}")
-                    log(f"_searching web: {q}_")
                 elif block.type == "web_search_tool_result":
                     err = getattr(block.content, "error_code", None)
                     if err:
@@ -551,7 +577,7 @@ if prompt := (typed or starter):
                 note = appcheck.review("\n\n".join(parts), corpus)
                 if note:
                     log(f"_app check: {note['log']}; sent back for one more pass ({note['detail']})_")
-                    status.write("Checking the draft against its sources...")
+                    status.write("RED TEAM · checking the draft against its sources")
                     st.session_state.history.append({"role": "user", "content": note["text"]})
                     parts, web_sources = [], {}
                     continue
@@ -561,7 +587,8 @@ if prompt := (typed or starter):
             for block in msg.content:
                 if block.type == "tool_use" and block.name == "search_doctrine":
                     q = block.input["query"]
-                    status.write(f"Searching library: {q}")
+                    counts["library"] += 1
+                    status.write(f"DOCTRINE SME · library · {q}")
                     log(f"_searching library: {q}_")
                     found = search_doctrine(q)
                     corpus.append(found)
@@ -569,7 +596,8 @@ if prompt := (typed or starter):
                                     "content": found})
                 elif block.type == "tool_use" and block.name == "find_maps":
                     q = block.input.get("query", "")
-                    status.write(f"Looking for maps: {q}")
+                    counts["map"] += 1
+                    status.write(f"MAPS · {q}")
                     log(f"_searching maps: {q}_")
                     content, seen = run_find_maps(q)
                     if seen:
@@ -579,7 +607,10 @@ if prompt := (typed or starter):
             if not results:
                 break
             st.session_state.history.append({"role": "user", "content": results})
-        status.update(label="Done", state="complete")
+        done = " · ".join(f"{n} {k}" for k, n in counts.items() if n)
+        status.update(label="Staff work complete" + (f" · {done} searches" if done else ""),
+                      state="complete")
+        live.empty()
         answer = "\n\n".join(parts)
         if web_sources:
             answer += "\n\n**Web sources:**\n" + "\n".join(

@@ -66,8 +66,8 @@ _CSS = """
   font-size: 1.15rem; color: #C9C2B3; margin: 0.35rem 0 0 0;
 }
 .ha-version {
-  font-family: 'Oswald', 'Arial Narrow', sans-serif; font-size: 0.8rem;
-  letter-spacing: 0.08em; text-transform: uppercase; color: #8E8B84; margin: 0.4rem 0 0 0;
+  font-family: 'JetBrains Mono', monospace; font-size: 0.78rem;
+  letter-spacing: 0.06em; text-transform: uppercase; color: #9AA3AD; margin: 0.4rem 0 0 0;
 }
 </style>
 """
