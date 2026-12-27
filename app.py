@@ -122,6 +122,10 @@ the answer keeps the three layers apart, give each its own heading, by these nam
 ### What they knew then
 ### What we know now
 Put each layer's text under its heading; other sections keep headings of your choosing.
+Lead with the conclusion: open every section with one sentence (under about 25 words) that
+states its finding, not its topic ("Rolling Thunder never cut the flow south," not "This
+section covers the bombing"); the support follows. The Word and PowerPoint downloads use that
+sentence as the slide title, so a reader who reads only the titles gets the argument.
 Lookups and short replies need none of this."""
 
 # Sites the web search never returns (the API matches each entry and all its subdomains).

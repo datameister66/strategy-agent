@@ -86,6 +86,48 @@ def blocks(md):
     return out
 
 
+# Action titles (the McKinsey rule: every slide title states the slide's conclusion).
+# A slide's title is the lead sentence of its first paragraph; the section name becomes the
+# small label above it. Citations in that sentence move to a source line at the foot of the slide.
+_ABBR = r"(?:para|paras|Ch|Fig|Gen|Lt|Col|Maj|Capt|Adm|Sgt|No|Vol|pp?|vs|ca|e\.g|i\.e|U\.S|St|Mt|Jr|Sr|Dr|Mr|Mrs|approx)"
+_SENT_END = re.compile(r"([.!?][\"\u201d)]?)\s+(?=[A-Z\"\u201c(])")
+_CITE_PAREN = re.compile(r"\s*\(([^()]*(?:\([^()]*\)[^()]*)*)\)")
+TITLE_MAX = 170
+_NOT_A_FINDING = re.compile(r"\b(?:I|I'm|I've|we pulled|general knowledge|from memory|not from a source|this section|see below)\b", re.I)
+_RUN_IN = re.compile(r"^\*\*([^*]{2,60}?)[.:]?\*\*[.:]?\s*(.*)$", re.S)
+
+
+def _first_sentence(text):
+    """(sentence, rest) of plain text, not splitting after common abbreviations."""
+    t = plain(text).strip()
+    for m in _SENT_END.finditer(t):
+        head = t[:m.end(1)].rstrip()
+        word = re.search(r"([A-Za-z][A-Za-z.]*)\.$", t[:m.start(1) + 1])
+        if word and re.fullmatch(_ABBR, word.group(1).rstrip("."), re.I):
+            continue
+        if re.search(r"(?:^|\s)[A-Z]\.$", t[:m.start(1) + 1]):   # an initial: "S. Grant"
+            continue
+        return head, t[m.end():].strip()
+    return t, ""
+
+
+def headline(text):
+    """(title, rest, cites) from a paragraph, or None if its lead sentence won't make a title."""
+    sent, rest = _first_sentence(text)
+    sent = re.sub(r"^(?:BLUF|Bottom line|Short answer)\s*:\s*", "", sent, flags=re.I)
+    cites = [c.group(1) for c in _CITE_PAREN.finditer(sent)
+             if staffview.CITE.search("(" + c.group(1) + ")") or re.search(r"\b(?:para|p\.|Ch\.|verify)\b", c.group(1))]
+    title = sent
+    for c in cites:
+        title = title.replace("(" + c + ")", "")
+    title = re.sub(r"\s+([,.;:])", r"\1", re.sub(r"\s{2,}", " ", title)).strip()
+    if len(title) < 12 or len(title) > TITLE_MAX or title.endswith(("?", ":")):
+        return None
+    if _NOT_A_FINDING.search(title):       # a sourcing note or a first-person aside isn't a conclusion
+        return None
+    return title, rest, cites
+
+
 def exhibit_table(kind, payload):
     """(title, header, rows, note) for an exhibit, or None if unreadable."""
     try:
@@ -310,25 +352,42 @@ def to_pptx(question, text, version=""):
         marking(s)
         if kicker:
             box(s, Inches(0.7), Inches(0.5), Inches(12), Inches(0.35), [kicker.upper()], 11, MUTED, bold=True)
-        box(s, Inches(0.7), Inches(0.75), Inches(12), Inches(1.1), [title], 24 if len(title) < 70 else 20, NAVY, "Georgia", True)
-        rule = s.shapes.add_shape(1, Inches(0.7), Inches(1.9), Inches(1.2), Inches(0.05))
+        size = 26 if len(title) < 60 else 22 if len(title) < 110 else 19
+        box(s, Inches(0.7), Inches(0.75), Inches(12), Inches(1.25), [title], size, NAVY, "Georgia", True)
+        rule = s.shapes.add_shape(1, Inches(0.7), Inches(2.0), Inches(1.2), Inches(0.05))
         rule.fill.solid(); rule.fill.fore_color.rgb = RGBColor(*NAVY); rule.line.fill.background()
         return s
 
+    def footnote(s, cites):
+        if cites:
+            box(s, Inches(0.7), Inches(6.6), Inches(11.9), Inches(0.45),
+                ["Source: " + "; ".join(dict.fromkeys(cites))], 10, MUTED)
+
     def bullets_slides(title, kicker, lines):
+        """lines: [(kind, md)]. The first paragraph's lead sentence becomes the action title;
+        the heading (or section) drops to the label above it."""
+        lines, cites = list(lines), []
+        if lines and lines[0][0] == "para":
+            h = headline(lines[0][1])
+            if h:
+                kicker = title if title and title != kicker else kicker
+                title, rest, cites = h
+                lines = ([("para", rest)] if rest else []) + lines[1:]
         chunk = 7
         for i in range(0, max(1, len(lines)), chunk):
             s = slide(title + (" (cont.)" if i else ""), kicker)
             part = lines[i:i + chunk]
             if part:
-                box(s, Inches(0.7), Inches(2.15), Inches(11.9), Inches(4.8),
-                    [[("•  ", False)] + runs(l)[:20] for l in part], 17)
+                box(s, Inches(0.7), Inches(2.25), Inches(11.9), Inches(4.3),
+                    [([("•  ", False)] if k != "para" else []) + runs(l)[:20] for k, l in part], 17)
+            if i == 0:
+                footnote(s, cites)
 
     def table_slide(title, kicker, header, rows, note):
         rows = rows[:10]
         s = slide(title, kicker)
         if rows:
-            shp = s.shapes.add_table(len(rows) + 1, len(header), Inches(0.7), Inches(2.15),
+            shp = s.shapes.add_table(len(rows) + 1, len(header), Inches(0.7), Inches(2.25),
                                      Inches(11.9), Inches(0.4) * (len(rows) + 1))
             tbl = shp.table
             for i, h in enumerate(header):
@@ -359,8 +418,13 @@ def to_pptx(question, text, version=""):
     for kind, lab, items in _walk(text):
         if kind == "bluf":
             body = plain(" ".join(p for k_, p in items if k_ == "md"))
-            s = slide("Bottom line up front", "BLUF")
-            box(s, Inches(0.7), Inches(2.3), Inches(11.9), Inches(4.5), [body], 24, INK, "Georgia")
+            body = re.sub(r"^(?:BLUF|Bottom line|Short answer)\s*:\s*", "", body.strip(), flags=re.I)
+            h = headline(body)
+            title, rest, cites = h if h else ("The bottom line", body, [])
+            s = slide(title, "Bottom line up front")
+            if rest:
+                box(s, Inches(0.7), Inches(2.4), Inches(11.9), Inches(4.0), [rest], 22, INK, "Georgia")
+            footnote(s, cites)
             continue
         kicker = lab if kind != "plain" else None
         title, lines = lab if kind != "plain" else None, []
@@ -376,10 +440,22 @@ def to_pptx(question, text, version=""):
                         flush(); title = plain(bk[1])
                     elif bk[0] == "para" and plain(bk[1]).strip().lower().startswith("web sources"):
                         flush(); title = "Sources"; kicker = None
+                    elif bk[0] == "para" and _RUN_IN.match(bk[1]):
+                        # a bold run-in head ("**North Vietnam.** The end state ...") starts a slide
+                        m = _RUN_IN.match(bk[1])
+                        flush(); title = plain(m.group(1)).strip()
+                        if m.group(2).strip():
+                            lines.append(("para", m.group(2).strip()))
                     elif bk[0] in ("bullet", "number", "para"):
-                        lines.append(bk[1])
+                        lines.append((bk[0], bk[1]))
                     elif bk[0] == "table":
-                        flush(); table_slide(title or "Table", kicker, bk[1][0], bk[1][1:], "")
+                        # a table takes its title from the paragraph that introduces it
+                        h = headline(lines[-1][1]) if lines and lines[-1][0] == "para" else None
+                        if h and not h[1]:
+                            lines.pop()
+                        flush()
+                        table_slide(h[0] if h else (title or "Table"), (title if h else kicker) or kicker,
+                                    bk[1][0], bk[1][1:], "; ".join(h[2]) if h and h[2] else "")
             else:
                 flush()
                 n += 1
