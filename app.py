@@ -137,6 +137,10 @@ BLOCKED_DOMAINS = [
     "solarspell-dls.sfis.asu.edu",   # offline Wikipedia mirror (L18)
     "translate.goog",                # Google Translate proxy copies of other sites (L21)
     "landsurvival.com",              # hosts an old Wikipedia for Schools copy (L23)
+    "wiki2.org",                     # Wikipedia mirror (L29, Medina Ridge)
+    "unionpedia.org",                # Wikipedia mirror (L29)
+    "worldheritage.org",             # Wikipedia mirror (L29)
+    "sensagent.com",                 # dictionary site republishing Wikipedia (L29)
 ]
 
 TOOLS = [{

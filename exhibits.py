@@ -50,7 +50,7 @@ as a fenced block in your answer, where it belongs in the story:
  "legend": {"friendly": "Union", "hostile": "Confederate"},
  "center": [38.2216, -77.6005], "zoom": 15,
  "units": [{"name": "II Corps (Hancock)", "side": "friendly", "type": "infantry", "echelon": "corps",
-            "lat": 38.2175, "lon": -77.5990, "basis": "NPS Spotsylvania; ABT Mule Shoe map"}],
+            "lat": 38.2175, "lon": -77.5990, "position": "approximate", "basis": "NPS Spotsylvania; ABT Mule Shoe map"}],
  "arrows": [{"from": [38.2160, -77.5985], "to": [38.2205, -77.6000], "side": "friendly", "label": "Assault, 0435"}],
  "lines": [{"points": [[38.2230, -77.6040], [38.2245, -77.6005], [38.2225, -77.5975]], "side": "hostile",
             "label": "Confederate works (Mule Shoe)", "style": "solid"}],
@@ -60,7 +60,8 @@ Rules for map exhibits:
 - "friendly" is the side whose view the answer takes (it is drawn blue); name both sides in "legend".
 - type: infantry, armor, cavalry, artillery, engineer, headquarters, supply, unit. echelon: company, battalion, regiment, brigade, division, corps, army.
 - Every unit needs a "basis": the source its position comes from (a returned web source, a library passage, or a map the map finder returned). A unit without one is not drawn. Place units and lines from named landmarks in your sources; never invent a position to fill the map.
-- Coordinates are decimal degrees. Positions are approximate: the app marks every map "schematic" and says the terrain base is modern.
+- "position" is "located" only when a source gives that unit's coordinate or pins it to a named point you can place exactly; otherwise "approximate" (placed from a description, offset from a landmark, or interpolated). Approximate units are drawn with the standard dashed frame and "(approx.)". When in doubt, use "approximate".
+- Coordinates are decimal degrees. The app marks every map "schematic" on a modern terrain base.
 - "source" is one line naming where the positions came from. Keep the block valid JSON (double quotes, no comments, no trailing commas).
 - Don't describe in prose what the map already shows; say what it means.
 """
@@ -89,11 +90,13 @@ def split(text):
     return out
 
 
-def sidc(side, utype, echelon):
+def sidc(side, utype, echelon, approximate=False):
+    """2525C letter code. Status 'A' (anticipated/planned/suspected) draws the standard dashed
+    frame, used here for positions the sources place only approximately."""
     a = AFFIL.get((side or "").lower(), "U")
     f = FUNC.get((utype or "unit").lower(), "U-----")
     e = ECH.get((echelon or "").lower(), "-")
-    return f"S{a}GP{f}-{e}---"
+    return f"S{a}G{'A' if approximate else 'P'}{f}-{e}---"
 
 
 def _pt(p):
@@ -127,9 +130,13 @@ def prepare_map(spec):
         if not str(u.get("basis") or "").strip():
             notes.append(f"{u.get('name', 'a unit')} (no source for its position)")
             continue
-        code = sidc(u.get("side"), u.get("type"), u.get("echelon"))
+        approx = str(u.get("position") or "approximate").lower() != "located"
+        code = sidc(u.get("side"), u.get("type"), u.get("echelon"), approx)
         sym = _vendor()[2].get(code) or _vendor()[2].get(code[:10] + "--" + code[12:])
-        units.append({"name": str(u.get("name", ""))[:80], "lat": p[0], "lon": p[1], "sym": sym})
+        name = str(u.get("name", ""))[:80] + (" (approx.)" if approx else "")
+        side = (u.get("side") or "unknown").lower()
+        units.append({"name": name, "lat": p[0], "lon": p[1], "sym": sym, "approx": approx,
+                      "group": "hostile" if side == "hostile" else "friendly" if side == "friendly" else "other"})
     for a in spec.get("arrows") or []:
         f, t = _pt(a.get("from") or []), _pt(a.get("to") or [])
         if f and t:
@@ -148,8 +155,10 @@ def prepare_map(spec):
         zoom = max(3, min(17, int(spec.get("zoom", 14))))
     except (TypeError, ValueError):
         zoom = 14
+    leg = spec.get("legend") or {}
     clean = {"units": units, "arrows": arrows, "lines": lines, "center": center, "zoom": zoom,
-             "fit": allpts}
+             "fit": allpts, "names": {"friendly": str(leg.get("friendly") or "Friendly")[:40],
+                                      "hostile": str(leg.get("hostile") or "Hostile")[:40]}}
     return clean, notes
 
 
@@ -170,26 +179,35 @@ L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {maxZoom: 17,
   attribution: 'Terrain: &copy; OpenStreetMap contributors, SRTM | Style: &copy; OpenTopoMap (CC-BY-SA)'}).addTo(map);
 if (D.fit.length > 1) map.fitBounds(D.fit, {padding: [40, 40], maxZoom: D.zoom});
 else map.setView(D.center, D.zoom);
+const G = {friendly: L.layerGroup().addTo(map), hostile: L.layerGroup().addTo(map),
+           other: L.layerGroup().addTo(map), moves: L.layerGroup().addTo(map), lines: L.layerGroup().addTo(map)};
 const label = (layer, text) => { if (text) layer.bindTooltip(text, {permanent: true, direction: 'top', className: 'lbl', offset: [0, -6]}); };
 for (const l of D.lines) {
-  const pl = L.polyline(l.points, {color: l.color, weight: 3, dashArray: l.dash, opacity: .9}).addTo(map);
+  const pl = L.polyline(l.points, {color: l.color, weight: 3, dashArray: l.dash, opacity: .9}).addTo(G.lines);
   label(pl, l.label);
 }
 for (const a of D.arrows) {
-  const pl = L.polyline([a.from, a.to], {color: a.color, weight: 4, opacity: .9}).addTo(map);
+  const pl = L.polyline([a.from, a.to], {color: a.color, weight: 4, opacity: .9}).addTo(G.moves);
   const p1 = map.project(a.from, 18), p2 = map.project(a.to, 18);
   const ang = Math.atan2(p2.y - p1.y, p2.x - p1.x) * 180 / Math.PI;
   const head = '<svg width="18" height="18" viewBox="0 0 18 18" style="transform:rotate(' + ang + 'deg)"><path d="M2 2 L16 9 L2 16 Z" fill="' + a.color + '"/></svg>';
-  L.marker(a.to, {icon: L.divIcon({className: 'sym', html: head, iconSize: [18, 18], iconAnchor: [9, 9]}), interactive: false}).addTo(map);
+  L.marker(a.to, {icon: L.divIcon({className: 'sym', html: head, iconSize: [18, 18], iconAnchor: [9, 9]}), interactive: false}).addTo(G.moves);
   if (a.label) { const mid = [(a.from[0] + a.to[0]) / 2, (a.from[1] + a.to[1]) / 2];
-    L.marker(mid, {opacity: 0, interactive: false}).bindTooltip(a.label, {permanent: true, direction: 'right', className: 'lbl'}).addTo(map); }
+    L.marker(mid, {opacity: 0, interactive: false}).bindTooltip(a.label, {permanent: true, direction: 'right', className: 'lbl'}).addTo(G.moves); }
 }
 for (const u of D.units) {
   let html = '<div style="width:22px;height:16px;border:2px solid #14335C;background:#fff"></div>', w = 26, h = 20, ax = 13, ay = 10;
   if (u.sym) { html = u.sym.svg; w = u.sym.w; h = u.sym.h; ax = u.sym.x; ay = u.sym.y; }
-  const mk = L.marker([u.lat, u.lon], {icon: L.divIcon({className: 'sym', html: html, iconSize: [w, h], iconAnchor: [ax, ay]})}).addTo(map);
+  const mk = L.marker([u.lat, u.lon], {icon: L.divIcon({className: 'sym', html: html, iconSize: [w, h], iconAnchor: [ax, ay]})}).addTo(G[u.group]);
   mk.bindTooltip(u.name, {permanent: true, direction: 'bottom', className: 'lbl', offset: [0, h - ay]});
 }
+const over = {};
+over['Units: ' + D.names.friendly] = G.friendly;
+over['Units: ' + D.names.hostile] = G.hostile;
+if (D.units.some(u => u.group === 'other')) over['Units: other'] = G.other;
+if (D.arrows.length) over['Movements'] = G.moves;
+if (D.lines.length) over['Lines and works'] = G.lines;
+L.control.layers(null, over, {collapsed: false, position: 'bottomleft'}).addTo(map);
 }
 </script></body></html>"""
 
@@ -205,7 +223,9 @@ def _caption(spec, clean, notes):
     head = " · ".join(parts)
     src = str(spec.get("source") or "").strip()
     line = (f"{head}. " if head else "") + (f"Source: {src} " if src else "")
-    line += "Schematic: positions approximate, on a modern terrain base (roads and woods have changed)."
+    if any(u["approx"] for u in clean["units"]):
+        line += "Dashed frames and \"(approx.)\": position placed approximately from the sources. "
+    line += "Schematic, on a modern terrain base (roads and woods have changed)."
     if notes:
         line += " Not drawn: " + "; ".join(notes[:6]) + "."
     return line

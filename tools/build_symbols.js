@@ -6,8 +6,8 @@ const FUNC = {"infantry":"UCI---","armor":"UCA---","cavalry":"UCR---","artillery
 const ECH = {"":"-","team":"A","squad":"B","section":"C","platoon":"D","company":"E","battalion":"F","regiment":"G",
   "brigade":"H","division":"I","corps":"J","army":"K","army group":"L"};
 const out = {};
-for (const a of Object.values(AFFIL)) for (const f of Object.values(FUNC)) for (const e of Object.values(ECH)) {
-  const sidc = `S${a}GP${f}-${e}---`;
+for (const st of ["P","A"]) for (const a of Object.values(AFFIL)) for (const f of Object.values(FUNC)) for (const e of Object.values(ECH)) {
+  const sidc = `S${a}G${st}${f}-${e}---`;
   if (out[sidc]) continue;
   const s = new ms.Symbol(sidc, {size: 26});
   if (!s.isValid()) { console.error('invalid', sidc); continue; }
