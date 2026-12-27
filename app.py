@@ -14,6 +14,7 @@ import mapfinder
 import intent
 import appcheck
 import staffview
+import exhibits
 
 def read_version(path="instructions.txt"):
     """Version and date from the top of instructions.txt, e.g. ("v0.8", "26 Nov 2026")."""
@@ -30,6 +31,7 @@ APP_VERSION, APP_DATE = read_version()
 VERSION_LABEL = " · ".join(x for x in (APP_VERSION and f"Version {APP_VERSION[1:]}", APP_DATE) if x)
 apply_branding(version=VERSION_LABEL)
 staffview.inject_css()
+st.markdown(exhibits.CSS, unsafe_allow_html=True)
 
 AVATARS = {"assistant": "assets/sandtable_mark.png", "user": ":material/person:"}
 
@@ -246,10 +248,23 @@ def _inline_maps(text):
         return f"[{info['title']}]({info['page_url']})" if info else ""
     return MAP_INLINE.sub(sub, text)
 
+_exhibit_no = [0]
+
 def render_answer(text):
     """Show a finished answer as a staff product: BLUF box, layer sections, citation chips
-    (staffview.py), with maps drawn in place."""
-    staffview.render(text, render_markdown)
+    (staffview.py), with maps and exhibits (exhibits.py) drawn in place."""
+    _exhibit_no[0] = 0
+    staffview.render(text, render_block)
+
+def render_block(text):
+    """Markdown with exhibit blocks drawn as exhibits."""
+    for kind, payload in exhibits.split(text):
+        if kind == "md":
+            if payload.strip():
+                render_markdown(payload)
+        else:
+            _exhibit_no[0] += 1
+            exhibits.render_map(payload, _exhibit_no[0])
 
 def render_markdown(text):
     """Show markdown, replacing [MAP Mn] lines with the map image and its credit line."""
@@ -336,7 +351,7 @@ def with_cache_breakpoint(hist):
 def setup():
     client = anthropic.Anthropic(api_key=get_secret("ANTHROPIC_API_KEY"))
     with open("instructions.txt", encoding="utf-8") as f:
-        instructions = f.read() + LIBRARY_RULES
+        instructions = f.read() + LIBRARY_RULES + "\n\n" + exhibits.MAP_SPEC
     chunks = json.load(open("chunks.json", encoding="utf-8"))
     bm25 = BM25Okapi([tokenize(c["source"] + " " + c["text"]) for c in chunks])
     hints = userdocs.para_hints(chunks)
@@ -588,7 +603,7 @@ if prompt := (typed or starter):
                 continue   # long server-side search turn; send it back as-is to resume
             if msg.stop_reason == "end_turn" and not checked:
                 checked = True
-                note = appcheck.review("\n\n".join(parts), corpus)
+                note = appcheck.review(exhibits.strip("\n\n".join(parts)), corpus)
                 if note:
                     log(f"_app check: {note['log']}; sent back for one more pass ({note['detail']})_")
                     status.write("RED TEAM · checking the draft against its sources")

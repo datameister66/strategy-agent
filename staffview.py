@@ -111,7 +111,7 @@ _LOC = (r",?\s(?:paras?\.?|Fig\.|Figure|Table|p\.|pp\.|Ch\.|chapter|App\.|Append
 CITE = re.compile(_PUB + _YEAR + _LOC)
 VERIFY = re.compile(r"\((?=[^)]*\bverify\b)([^()\[\]]{1,60})\)")
 # Spans left alone: links, images, inline code, existing directives, map markers.
-_SKIP = re.compile(r"!?\[[^\]]*\]\([^)]*\)|`[^`]*`|:\w+(?:-background)?\[[^\]]*\]|\[MAP M\d+\]")
+_SKIP = re.compile(r"```[\s\S]*?```|!?\[[^\]]*\]\([^)]*\)|`[^`]*`|:\w+(?:-background)?\[[^\]]*\]|\[MAP M\d+\]")
 
 
 def chipify(md):
@@ -223,5 +223,6 @@ def render(text, render_plain):
 def render_live(slot, text):
     """Show text as it streams in, with a cursor. Plain markdown only: sections, chips and maps
     are drawn once the answer is finished."""
-    shown = re.sub(r"^\s*\[MAP M\d+\]\s*$", "_(map)_", text, flags=re.M)
+    shown = re.sub(r"```exhibit-\w+[\s\S]*?(?:```|$)", "\n_Exhibit being drawn…_\n", text)
+    shown = re.sub(r"^\s*\[MAP M\d+\]\s*$", "_(map)_", shown, flags=re.M)
     slot.markdown(shown + ' <span class="ha-cursor"></span>', unsafe_allow_html=True)
