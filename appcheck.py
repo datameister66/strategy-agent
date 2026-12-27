@@ -80,7 +80,8 @@ def review(draft, corpus):
         items.append("Your draft says it did not verify or confirm these points: "
                      + "; ".join(f"“{s}”" for s in g)
                      + ". Search for each one now (web or library). If a search settles it, use what it "
-                       "says. If it still can't be confirmed, say so plainly.")
+                       "says. If it still can't be confirmed, say so plainly. If a point isn't needed to "
+                       "answer what the user asked, cut it instead of researching it.")
     if u:
         items.append("These phrases are in quotation marks, but no source returned for this question "
                      "contains that wording: " + "; ".join(f"“{q}”" for q in u)
