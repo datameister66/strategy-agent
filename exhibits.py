@@ -13,7 +13,7 @@ caption says what was left off.
 Map exhibits: Leaflet on an OpenTopoMap terrain base, unit symbols drawn with milsymbol
 (MIL-STD-2525C frames and echelon marks), movement arrows, and lines (works, phase lines).
 Leaflet 1.9.4 is vendored in assets/vendor (BSD-2). Unit symbols were drawn once with milsymbol
-3.0.7 (MIT; build script in the 26 Dec notes) into assets/vendor/milsymbols.json, one SVG per
+3.0.7 (MIT; rebuild with tools/build_symbols.js) into assets/vendor/milsymbols.json, one SVG per
 side x type x echelon, so a map carries only the few symbols it uses. No CDN, no new packages.
 """
 import functools
