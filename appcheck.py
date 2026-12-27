@@ -14,7 +14,12 @@ GAP_RE = re.compile(
     r"have not|haven['’]t|has not|hasn['’]t|not yet)\s+(?:been\s+)?(?:able to\s+)?"
     r"(?:verify|verified|confirm|confirmed|check|checked|re-?check|re-?checked)\b[^.\n]{0,120}"
     r"|\bunverified\b[^.\n]{0,80}"
-    r"|\bfrom memory, verify\b",
+    r"|\bfrom memory, verify\b"
+    # "paragraph number to verify", "verify the exact page", "(verify)" (L31: a JP 3-0 cite the
+    # library could settle went out marked "to verify")
+    r"|\b(?:paragraph|para|page|figure|fig\.|table|chapter)(?:\s+number)?s?\s+to\s+(?:be\s+)?verif(?:y|ied)\b[^.\n]{0,60}"
+    r"|\bverify\s+(?:the\s+)?(?:exact\s+)?(?:paragraph|para|page|figure|table|cite|citation|number)\b[^.\n]{0,60}"
+    r"|[(;]\s*verify\s*\)",
     re.I)
 
 # Every quoted span, straight or curly, so short quotes ("won") can't pair with the next one.
@@ -79,7 +84,8 @@ def review(draft, corpus):
     if g:
         items.append("Your draft says it did not verify or confirm these points: "
                      + "; ".join(f"“{s}”" for s in g)
-                     + ". Search for each one now (web or library). If a search settles it, use what it "
+                     + ". Search for each one now (web or library; for a doctrine cite, search the library "
+                       "by the paragraph number and by a key phrase). If a search settles it, use what it "
                        "says. If it still can't be confirmed, say so plainly. If a point isn't needed to "
                        "answer what the user asked, cut it instead of researching it.")
     if u:
