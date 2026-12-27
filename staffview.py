@@ -51,10 +51,10 @@ html, body, [data-testid="stApp"], button, input, textarea { font-family: 'Inter
 [class*="st-key-ha-answer"] h3, [class*="st-key-ha-answer"] h4 {
   font-family: 'Source Serif 4', Georgia, serif; font-weight: 600; color: #14335C;
 }
-[class*="st-key-ha-answer"] code, [class*="st-key-ha-answer"] table {
-  font-family: 'JetBrains Mono', monospace;
+[class*="st-key-ha-answer"] code { font-family: 'JetBrains Mono', monospace; }
+[class*="st-key-ha-answer"] table, [class*="st-key-ha-answer"] table td, [class*="st-key-ha-answer"] table th {
+  font-family: 'Inter', sans-serif; font-size: 0.9rem;
 }
-[class*="st-key-ha-answer"] table { font-size: 0.85rem; }
 
 /* Section labels */
 .ha-label {

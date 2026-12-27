@@ -25,7 +25,7 @@ from pathlib import Path
 import streamlit as st
 import streamlit.components.v1 as components
 
-FENCE = re.compile(r"```exhibit-(map)\s*\n(.*?)\n```", re.S)
+FENCE = re.compile(r"```exhibit-(map|cog|timeline|matrix)\s*\n(.*?)\n```", re.S)
 OPEN_FENCE = re.compile(r"```exhibit-\w+[\s\S]*?(?:```|$)")   # complete or still streaming
 
 AFFIL = {"friendly": "F", "hostile": "H", "neutral": "N", "unknown": "U"}
@@ -64,6 +64,46 @@ Rules for map exhibits:
 - Coordinates are decimal degrees. The app marks every map "schematic" on a modern terrain base.
 - "source" is one line naming where the positions came from. Keep the block valid JSON (double quotes, no comments, no trailing commas).
 - Don't describe in prose what the map already shows; say what it means.
+
+The app can also draw three more exhibits. Use each only when the answer calls for it (at most
+three exhibits in one answer), and number nothing yourself: the app numbers them.
+
+COG diagram, for a center of gravity analysis (per the Center of gravity method):
+```exhibit-cog
+{"title": "Finding as a title, e.g. The Army of Northern Virginia was the Confederacy's strategic COG; Stuart's cavalry was a requirement, not a COG",
+ "sides": [{"name": "Confederacy", "side": "hostile", "levels": [
+   {"level": "strategic", "end_state": "Independence recognized", "cc": "Defeat Union field armies",
+    "alternative_way": "Outlast Northern will", "cog": "Army of Northern Virginia",
+    "crs": ["Rail supply through Richmond", "Lee's command"],
+    "cvs": [{"text": "Single rail line south", "cr": "Rail supply through Richmond"}]},
+   {"level": "operational", "label": "Gettysburg campaign", "cc": "Win a decisive battle on Northern soil",
+    "cog": "Longstreet's and Ewell's corps", "crs": ["Cavalry screen"], "cvs": [{"text": "Stuart out of contact", "cr": "Cavalry screen"}]}]}],
+ "attacks": [{"from": "Army of the Potomac", "to": "Army of Northern Virginia", "label": "fixes and attacks"}],
+ "source": "Eikmeier (2017) lecture, Parts 3-4; ADP 5-0 (2019) para 2-62."}
+```
+- Levels run strategic first, then operational; the app draws each operational COG as a component of the one above it. The CC is a verb phrase; the COG is one entity that physically exists. Every CV names the CR it comes from ("cr"), or the app flags it. "attacks" pairs COGs by their exact names (optional).
+
+Timeline with decision points, for a sequence that turns on decisions:
+```exhibit-timeline
+{"title": "Finding as a title",
+ "events": [{"when": "28 Jun 1863, night", "label": "Lee learns from a scout that the Union army is north of the Potomac"},
+            {"when": "1 Jul 1863, late afternoon", "label": "Lee's order to Ewell", "dp": "DP 1",
+             "decision": "Take Cemetery Hill if practicable", "known_later": "Union troops dug in on the hill overnight"}],
+ "source": "One line naming the sources."}
+```
+- Events run forward in time. "dp" marks a decision point; "known_later" is what the decision-makers could not know then. Every date needs a source in hand.
+
+Synchronization matrix, for a plan or a running operation (the owner prefers these with decision points and CCIRs; the app adds an Excel download):
+```exhibit-matrix
+{"title": "Finding as a title",
+ "phases": ["Phase I: Shape", "Phase II: Decisive operation", "Phase III: Consolidate"],
+ "rows": [{"lane": "Maneuver", "cells": ["...", "...", "..."]},
+          {"lane": "Fires", "cells": ["...", "...", "..."]},
+          {"lane": "Sustainment", "cells": ["...", "...", "..."]}],
+ "decision_points": [{"dp": "DP 1", "phase": "Phase I: Shape", "decision": "Commit the reserve?", "ccir": "PIR: enemy reserve moves south of X", "action": "If yes, reserve attacks along Axis B"}],
+ "source": "One line naming the sources, or 'Staff plan' for the user's own operation."}
+```
+- One cell per phase per row; leave a cell "" when nothing happens. Up to 10 decision points, each tied to a CCIR and a pre-set action.
 """
 
 
@@ -264,3 +304,317 @@ CSS = """
   border-top: 1px solid #D5DBE2; padding-top: 0.35rem; }
 </style>
 """
+
+
+# ---------------------------------------------------------------- shared helpers
+
+def _load(payload, number, what):
+    try:
+        spec = json.loads(payload)
+        if isinstance(spec, dict):
+            return spec
+    except (json.JSONDecodeError, TypeError):
+        pass
+    st.caption(f"Exhibit {number}: the {what} data couldn't be read, so it isn't shown.")
+    return None
+
+
+def _head(spec, number, default):
+    title = html.escape(str(spec.get("title") or default))
+    st.markdown(f'<div class="ex-label">Exhibit {number}</div><div class="ex-title">{title}</div>',
+                unsafe_allow_html=True)
+
+
+def _foot(text):
+    if text:
+        st.markdown(f'<div class="ex-source">{html.escape(text)}</div>', unsafe_allow_html=True)
+
+
+def _s(x, n=160):
+    return str(x if x is not None else "").strip()[:n]
+
+
+# ---------------------------------------------------------------- COG diagram
+
+def prepare_cog(spec):
+    """Validate a COG spec. Returns (sides, notes). Each CV must name the CR it comes from."""
+    notes, sides = [], []
+    for sd in spec.get("sides") or []:
+        side = {"name": _s(sd.get("name"), 60) or "Side", "side": (sd.get("side") or "unknown").lower(),
+                "levels": []}
+        for lv in sd.get("levels") or []:
+            cog = _s(lv.get("cog"), 90)
+            if not cog:
+                notes.append(f"{side['name']} {lv.get('level', '')} level has no COG")
+                continue
+            crs = [_s(c, 90) for c in (lv.get("crs") or []) if _s(c)]
+            cvs = []
+            for v in lv.get("cvs") or []:
+                text = _s(v.get("text") if isinstance(v, dict) else v, 90)
+                cr = _s(v.get("cr"), 90) if isinstance(v, dict) else ""
+                if not text:
+                    continue
+                match = next((c for c in crs if cr and (cr.lower() in c.lower() or c.lower() in cr.lower())), None)
+                if not match:
+                    notes.append(f"CV \"{text}\" doesn't trace to a listed CR")
+                cvs.append({"text": text, "cr": match})
+            side["levels"].append({
+                "level": (_s(lv.get("level"), 20) or "operational").lower(),
+                "label": _s(lv.get("label"), 60),
+                "end_state": _s(lv.get("end_state"), 120), "cc": _s(lv.get("cc"), 90),
+                "way_alt": _s(lv.get("alternative_way"), 90), "cog": cog, "crs": crs, "cvs": cvs})
+        if side["levels"]:
+            sides.append(side)
+    return sides, notes
+
+
+def _dot_text(t):
+    return t.replace("\\", "\\\\").replace('"', "'")
+
+
+def cog_dot(sides, attacks):
+    fill = {"friendly": "#E3ECF7", "hostile": "#F7E3E1", "neutral": "#E5F1E6", "unknown": "#F5ECD9"}
+    edge = {"friendly": "#1F5FA8", "hostile": "#B3261E", "neutral": "#2E7D32", "unknown": "#8A5A0B"}
+    out = ['digraph G {', 'rankdir=TB; compound=true; nodesep=0.35; ranksep=0.45; bgcolor="transparent";',
+           'node [fontname="Inter" fontsize=15 shape=box style="rounded,filled" fillcolor="#FFFFFF" color="#8C96A0" penwidth=1.2 margin="0.18,0.08"];',
+           'edge [fontname="Inter" fontsize=12 color="#5B6670" fontcolor="#5B6670" arrowsize=0.8];']
+    ids, k = {}, 0
+    for i, sd in enumerate(sides):
+        out.append(f'subgraph cluster_{i} {{ label="{_dot_text(sd["name"])}"; fontname="Source Serif 4"; '
+                   f'fontsize=14; fontcolor="#14335C"; color="#C9D4E2"; style="rounded";')
+        prev_cog = None
+        for j, lv in enumerate(sd["levels"]):
+            p = f"s{i}l{j}"
+            lab = (lv["label"] or lv["level"].title()) + " level"
+            if lv["end_state"]:
+                out.append(f'{p}e [label="End state\\n{_dot_text(lv["end_state"])}" shape=note fillcolor="#FBFAF7"];')
+            if lv["cc"]:
+                cc = _dot_text(lv["cc"]) + (f"\\n(alt: {_dot_text(lv['way_alt'])})" if lv["way_alt"] else "")
+                out.append(f'{p}cc [label="CC: {cc}" shape=ellipse fillcolor="#FFFFFF"];')
+            out.append(f'{p}g [label="{_dot_text(lab.upper())} COG\\n{_dot_text(lv["cog"])}" '
+                       f'fillcolor="{fill.get(sd["side"], "#FFFFFF")}" color="{edge.get(sd["side"], "#14335C")}" penwidth=2.4 fontsize=16];')
+            ids[lv["cog"].lower()] = f"{p}g"
+            if lv["cc"]:
+                out.append(f'{p}g -> {p}cc [label=" does"];')
+                if lv["end_state"]:
+                    out.append(f'{p}cc -> {p}e [label=" to reach" style=dashed];')
+            elif lv["end_state"]:
+                out.append(f'{p}g -> {p}e [style=dashed];')
+            crid = {}
+            for n, cr in enumerate(lv["crs"]):
+                out.append(f'{p}r{n} [label="CR: {_dot_text(cr)}" fontsize=14];')
+                out.append(f'{p}g -> {p}r{n} [label=" uses"];')
+                crid[cr] = f"{p}r{n}"
+            for n, cv in enumerate(lv["cvs"]):
+                out.append(f'{p}v{n} [label="CV: {_dot_text(cv["text"])}" fontsize=14 color="#B3261E" fontcolor="#7A1912"];')
+                if cv["cr"] in crid:
+                    out.append(f'{crid[cv["cr"]]} -> {p}v{n} [color="#B3261E"];')
+            if prev_cog:
+                out.append(f'{prev_cog} -> {p}g [label=" component", style=dashed, color="#14335C"];')
+            prev_cog = f"{p}g"
+            k += 1
+        out.append("}")
+    for a in attacks or []:
+        f = ids.get(_s(a.get("from"), 90).lower()); t = ids.get(_s(a.get("to"), 90).lower())
+        if f and t:
+            out.append(f'{f} -> {t} [label=" {_dot_text(_s(a.get("label"), 40) or "attacks")}" color="#14335C" '
+                       f'fontcolor="#14335C" penwidth=1.6 constraint=false];')
+    out.append("}")
+    return "\n".join(out)
+
+
+def render_cog(payload, number):
+    spec = _load(payload, number, "COG")
+    if spec is None:
+        return
+    sides, notes = prepare_cog(spec)
+    if not sides:
+        st.caption(f"Exhibit {number}: no COG with its level to draw.")
+        return
+    _head(spec, number, "Center of gravity analysis")
+    # One diagram per side and level keeps the type readable; nesting and pairings are in the labels.
+    for sd in sides:
+        parent = None
+        for lv in sd["levels"]:
+            one = {"name": sd["name"] + " · " + (lv["label"] or lv["level"].title()) + " level"
+                   + (f" (a component of: {parent})" if parent else ""),
+                   "side": sd["side"], "levels": [lv]}
+            st.graphviz_chart(cog_dot([one], []), width="content")
+            parent = lv["cog"]
+    pairs = [f"{_s(a.get('from'), 60)} {_s(a.get('label'), 40) or 'attacks'} {_s(a.get('to'), 60)}"
+             for a in spec.get("attacks") or [] if _s(a.get("from")) and _s(a.get("to"))]
+    if pairs:
+        st.markdown('<div class="ex-source" style="border:0;margin-top:0">Pairings: '
+                    + html.escape("; ".join(pairs)) + "</div>", unsafe_allow_html=True)
+    foot = "Method: Eikmeier's ends-ways-means heuristic (practice, not doctrine): the COG is the one means that does the critical capability; what it uses are requirements. "
+    src = _s(spec.get("source"), 300)
+    if src:
+        foot += f"Source: {src} "
+    if notes:
+        foot += "Check: " + "; ".join(notes[:6]) + "."
+    _foot(foot)
+
+
+# ---------------------------------------------------------------- timeline
+
+def prepare_timeline(spec):
+    evs = []
+    for e in spec.get("events") or []:
+        label = _s(e.get("label"), 200)
+        if not label:
+            continue
+        evs.append({"when": _s(e.get("when"), 40), "label": label, "dp": _s(e.get("dp"), 12),
+                    "decision": _s(e.get("decision"), 200), "later": _s(e.get("known_later"), 220),
+                    "source": _s(e.get("source"), 120)})
+    return evs
+
+
+TL_CSS = """<style>
+.tl{margin:.2rem 0 .4rem;border-left:2px solid #C9D4E2;padding-left:1rem}
+.tl-e{position:relative;margin:0 0 .85rem}
+.tl-e:before{content:"";position:absolute;left:-1.42rem;top:.35rem;width:10px;height:10px;border-radius:50%;background:#FFFFFF;border:2px solid #8C96A0}
+.tl-dp:before{background:#14335C;border-color:#14335C;border-radius:2px}
+.tl-w{font:500 .78rem 'JetBrains Mono',monospace;color:#5B6670}
+.tl-l{font:400 1rem/1.45 'Source Serif 4',Georgia,serif;color:#14202B}
+.tl-b{display:inline-block;font:600 .68rem Inter,sans-serif;letter-spacing:.1em;color:#FFFFFF;background:#14335C;border-radius:3px;padding:1px 6px;margin-right:6px}
+.tl-d{font:500 .9rem/1.4 Inter,sans-serif;color:#14335C;margin-top:.15rem}
+.tl-k{font:italic 400 .9rem/1.4 'Source Serif 4',Georgia,serif;color:#8A5A0B;margin-top:.15rem}
+</style>"""
+
+
+def render_timeline(payload, number):
+    spec = _load(payload, number, "timeline")
+    if spec is None:
+        return
+    evs = prepare_timeline(spec)
+    if not evs:
+        st.caption(f"Exhibit {number}: no events to show.")
+        return
+    _head(spec, number, "Timeline")
+    rows = []
+    for e in evs:
+        cls = "tl-e tl-dp" if e["dp"] else "tl-e"
+        badge = f'<span class="tl-b">{html.escape(e["dp"])}</span>' if e["dp"] else ""
+        dec = f'<div class="tl-d">Decision: {html.escape(e["decision"])}</div>' if e["decision"] else ""
+        later = f'<div class="tl-k">Known only later: {html.escape(e["later"])}</div>' if e["later"] else ""
+        rows.append(f'<div class="{cls}"><div class="tl-w">{html.escape(e["when"])}</div>'
+                    f'<div class="tl-l">{badge}{html.escape(e["label"])}</div>{dec}{later}</div>')
+    st.markdown(TL_CSS + '<div class="tl">' + "".join(rows) + "</div>", unsafe_allow_html=True)
+    foot = "Squares mark decision points. Amber notes are what the decision-makers could not know at the time. "
+    src = _s(spec.get("source"), 300)
+    _foot(foot + (f"Source: {src}" if src else ""))
+
+
+# ---------------------------------------------------------------- sync matrix
+
+def prepare_matrix(spec):
+    phases = [_s(p, 60) for p in (spec.get("phases") or []) if _s(p)]
+    rows = []
+    for r in spec.get("rows") or []:
+        cells = [_s(c, 160) for c in (r.get("cells") or [])]
+        cells = (cells + [""] * len(phases))[:len(phases)]
+        if _s(r.get("lane")):
+            rows.append({"lane": _s(r.get("lane"), 60), "cells": cells})
+    dps = []
+    for d in spec.get("decision_points") or []:
+        dps.append({"dp": _s(d.get("dp"), 12), "phase": _s(d.get("phase"), 60),
+                    "decision": _s(d.get("decision"), 200), "ccir": _s(d.get("ccir"), 200),
+                    "action": _s(d.get("action"), 200)})
+    return phases, rows, dps
+
+
+def matrix_xlsx(spec):
+    """Excel workbook: Sync matrix sheet and Decision points sheet, in house colors."""
+    from io import BytesIO
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill, Border, Side
+    phases, rows, dps = prepare_matrix(spec)
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Sync matrix"
+    navy = PatternFill("solid", fgColor="14335C")
+    thin = Side(style="thin", color="C9D4E2")
+    box = Border(left=thin, right=thin, top=thin, bottom=thin)
+    ws["A1"] = str(spec.get("title") or "Synchronization matrix")
+    ws["A1"].font = Font(name="Georgia", size=14, bold=True, color="14335C")
+    ws.append([])
+    ws.append(["Line of effort / function"] + phases)
+    for c in ws[3]:
+        c.font = Font(bold=True, color="FFFFFF"); c.fill = navy; c.alignment = Alignment(wrap_text=True, vertical="top")
+    for r in rows:
+        ws.append([r["lane"]] + r["cells"])
+    for row in ws.iter_rows(min_row=3, max_row=ws.max_row):
+        for c in row:
+            c.border = box
+            c.alignment = Alignment(wrap_text=True, vertical="top")
+    for row in ws.iter_rows(min_row=4, max_row=ws.max_row, max_col=1):
+        for c in row:
+            c.font = Font(bold=True, color="14335C")
+    ws.column_dimensions["A"].width = 24
+    from openpyxl.utils import get_column_letter
+    for i in range(len(phases)):
+        ws.column_dimensions[get_column_letter(i + 2)].width = 30
+    ws2 = wb.create_sheet("Decision points")
+    ws2.append(["DP", "Phase", "Decision", "CCIR", "Pre-set action"])
+    for c in ws2[1]:
+        c.font = Font(bold=True, color="FFFFFF"); c.fill = navy
+    for d in dps:
+        ws2.append([d["dp"], d["phase"], d["decision"], d["ccir"], d["action"]])
+    for col, w in zip("ABCDE", (8, 18, 40, 40, 36)):
+        ws2.column_dimensions[col].width = w
+    for row in ws2.iter_rows(min_row=1, max_row=ws2.max_row):
+        for c in row:
+            c.alignment = Alignment(wrap_text=True, vertical="top"); c.border = box
+    src = _s(spec.get("source"), 300)
+    if src:
+        ws.append([]); ws.append(["Source: " + src])
+    buf = BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+MX_CSS = """<style>
+.mx{overflow-x:auto}.mx table{border-collapse:collapse;width:100%;font:400 .86rem/1.4 Inter,sans-serif}
+.mx th{background:#14335C;color:#FFFFFF;font-weight:600;text-align:left;padding:.45rem .55rem;vertical-align:top}
+.mx td{border:1px solid #D5DBE2;padding:.45rem .55rem;vertical-align:top;background:#FFFFFF;color:#14202B}
+.mx td.ln{font-weight:600;color:#14335C;background:#F3F6FA;white-space:nowrap}
+.mx .dp td{background:#FBFAF7}
+</style>"""
+
+
+def render_matrix(payload, number):
+    spec = _load(payload, number, "sync matrix")
+    if spec is None:
+        return
+    phases, rows, dps = prepare_matrix(spec)
+    if not phases or not rows:
+        st.caption(f"Exhibit {number}: the sync matrix needs phases and at least one row.")
+        return
+    _head(spec, number, "Synchronization matrix")
+    h = "".join(f"<th>{html.escape(p)}</th>" for p in phases)
+    body = "".join("<tr><td class='ln'>" + html.escape(r["lane"]) + "</td>"
+                   + "".join(f"<td>{html.escape(c)}</td>" for c in r["cells"]) + "</tr>" for r in rows)
+    out = MX_CSS + f'<div class="mx"><table><tr><th>Line of effort</th>{h}</tr>{body}</table></div>'
+    if dps:
+        dpr = "".join(f"<tr><td class='ln'>{html.escape(d['dp'])}</td><td>{html.escape(d['phase'])}</td>"
+                      f"<td>{html.escape(d['decision'])}</td><td>{html.escape(d['ccir'])}</td>"
+                      f"<td>{html.escape(d['action'])}</td></tr>" for d in dps)
+        out += ('<div class="mx" style="margin-top:.6rem"><table class="dp"><tr><th>DP</th><th>Phase</th>'
+                f'<th>Decision</th><th>CCIR</th><th>Pre-set action</th></tr>{dpr}</table></div>')
+    st.markdown(out, unsafe_allow_html=True)
+    st.download_button("Download as Excel (.xlsx)", data=lambda: matrix_xlsx(spec), icon=":material/table_view:",
+                       file_name=re.sub(r"[^A-Za-z0-9]+", "_", str(spec.get("title") or "sync_matrix"))[:60] + ".xlsx",
+                       mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                       key=f"xlsx_{number}_{abs(hash(payload)) % 10**8}", on_click="ignore")
+    src = _s(spec.get("source"), 300)
+    _foot(f"Source: {src}" if src else "")
+
+
+RENDER = {"map": None, "cog": render_cog, "timeline": render_timeline, "matrix": render_matrix}
+
+
+def render(kind, payload, number):
+    if kind == "map":
+        render_map(payload, number)
+    else:
+        RENDER[kind](payload, number)

@@ -15,6 +15,7 @@ import intent
 import appcheck
 import staffview
 import exhibits
+import export
 
 def read_version(path="instructions.txt"):
     """Version and date from the top of instructions.txt, e.g. ("v0.8", "26 Nov 2026")."""
@@ -260,6 +261,22 @@ def render_answer(text):
     _exhibit_no[0] = 0
     staffview.render(text, render_block)
 
+def render_downloads(question, text, key):
+    """Word and PowerPoint versions of a substantial answer, built only when clicked."""
+    if len(text) < 800:
+        return
+    stem = re.sub(r"[^A-Za-z0-9]+", "_", question or "staff_product").strip("_")[:50] or "staff_product"
+    row = st.container(horizontal=True)
+    with row:
+        st.download_button("Word (.docx)", data=lambda: export.to_docx(question, text, VERSION_LABEL),
+                           file_name=f"SandTable_{stem}.docx", key=f"docx_{key}", on_click="ignore",
+                           mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                           icon=":material/description:")
+        st.download_button("Slides (.pptx)", data=lambda: export.to_pptx(question, text, VERSION_LABEL),
+                           file_name=f"SandTable_{stem}.pptx", key=f"pptx_{key}", on_click="ignore",
+                           mime="application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                           icon=":material/slideshow:")
+
 def render_block(text):
     """Markdown with exhibit blocks drawn as exhibits."""
     for kind, payload in exhibits.split(text):
@@ -268,7 +285,7 @@ def render_block(text):
                 render_markdown(payload)
         else:
             _exhibit_no[0] += 1
-            exhibits.render_map(payload, _exhibit_no[0])
+            exhibits.render(kind, payload, _exhibit_no[0])
 
 def render_markdown(text):
     """Show markdown, replacing [MAP Mn] lines with the map image and its credit line."""
@@ -460,11 +477,14 @@ st.caption("Ask about a campaign, a battle, or your own problem. Unclassified on
            "Conversations are logged to improve the app during testing. "
            "Add your own documents in the sidebar.")
 
+last_question = ""
 for i, (role, text) in enumerate(st.session_state.display):
     with st.chat_message(role, avatar=AVATARS[role]):
         if role == "assistant":
             render_answer(text)
+            render_downloads(last_question, text, i)
         else:
+            last_question = text
             with st.container(key=f"ha-user-{i}"):
                 st.markdown(text)
 
@@ -649,6 +669,7 @@ if prompt := (typed or starter):
             answer += "\n\n**Web sources:**\n" + "\n".join(
                 f"- [{t}]({u})" for u, t in web_sources.items())
         render_answer(answer)
+        render_downloads(prompt, answer, len(st.session_state.display))
 
     st.session_state.display.append(("assistant", answer))
     log(f"## Chief of Staff\n{answer_for_log(answer)}")
