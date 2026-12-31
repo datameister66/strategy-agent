@@ -159,8 +159,21 @@ class _ResponseStream(AbstractContextManager):
                         type="content_block_stop",
                         index=len(self.current_message_snapshot.content) - 1,
                     )
-            elif event_type == "response.completed":
+            elif event_type in ("response.completed", "response.incomplete"):
                 self._final = _get(event, "response")
+            elif event_type == "response.failed":
+                failed = _get(event, "response", {})
+                error = _get(failed, "error", {}) or {}
+                raise RuntimeError(
+                    "OpenAI response failed: "
+                    + str(_get(error, "message", "unspecified provider error"))
+                )
+            elif event_type == "error":
+                error = _get(event, "error", {}) or {}
+                raise RuntimeError(
+                    "OpenAI streaming error: "
+                    + str(_get(error, "message", "unspecified streaming error"))
+                )
 
     def get_final_message(self):
         if self._final is None:
@@ -208,12 +221,28 @@ class _ResponseStream(AbstractContextManager):
                     content=SimpleNamespace(error_code=None, query=_get(action, "query", "")),
                 ))
 
+        status = _get(self._final, "status")
+        if status == "failed":
+            error = _get(self._final, "error", {}) or {}
+            raise RuntimeError(
+                "OpenAI response failed: "
+                + str(_get(error, "message", "unspecified provider error"))
+            )
+        incomplete = _get(self._final, "incomplete_details", {}) or {}
+        stop_reason = "tool_use" if function_calls else "end_turn"
+        if status == "incomplete":
+            if _get(incomplete, "reason") == "max_output_tokens":
+                stop_reason = "max_tokens"
+            else:
+                raise RuntimeError(
+                    "OpenAI response incomplete: "
+                    + str(_get(incomplete, "reason", "unknown reason"))
+                )
+        elif status not in (None, "completed"):
+            raise RuntimeError(f"Unexpected OpenAI response status: {status}")
+
         usage = _get(self._final, "usage", {})
         details = _get(usage, "input_tokens_details", {})
-        incomplete = _get(self._final, "incomplete_details", {})
-        stop_reason = "tool_use" if function_calls else "end_turn"
-        if _get(self._final, "status") == "incomplete" and _get(incomplete, "reason") == "max_output_tokens":
-            stop_reason = "max_tokens"
 
         return SimpleNamespace(
             content=blocks,
