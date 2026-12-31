@@ -176,8 +176,7 @@ TOOLS = [{
         "required": ["query"],
     },
 }, {
-    # Server-side tool: Anthropic runs the search; results come back in the same response.
-    # Requires web search to be enabled for the organization in the Claude Console.
+    # Built-in provider web search; local doctrine and map tools remain application-managed.
     "type": "web_search_20250305",
     "name": "web_search",
     "max_uses": 5,
