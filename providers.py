@@ -81,10 +81,16 @@ def _tools_to_responses(tools):
     for tool in tools:
         kind = tool.get("type")
         if kind == "web_search_20250305":
-            # The Responses API manages web search server-side. Its current
-            # domain controls are allow-list based; legacy blocklists are
-            # therefore carried into the system instructions as exclusions.
-            converted.append({"type": "web_search"})
+            # Preserve the repository's original blocked-domain policy.
+            # The Responses API accepts blocked_domains in web_search filters.
+            filters = {}
+            blocked = tool.get("blocked_domains") or []
+            if blocked:
+                filters["blocked_domains"] = blocked
+            search_tool = {"type": "web_search"}
+            if filters:
+                search_tool["filters"] = filters
+            converted.append(search_tool)
         elif tool.get("name"):
             converted.append({
                 "type": "function",
