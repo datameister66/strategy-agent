@@ -3,7 +3,7 @@ from datetime import datetime
 from pathlib import Path
 import requests
 import streamlit as st
-import anthropic
+from providers import create_provider
 from dotenv import load_dotenv
 from rank_bm25 import BM25Okapi
 
@@ -374,9 +374,14 @@ def with_cache_breakpoint(hist):
 
 @st.cache_resource
 def setup():
-    client = anthropic.Anthropic(api_key=get_secret("ANTHROPIC_API_KEY"))
+    provider_name = get_secret("AI_PROVIDER") or "openai"
+    model_name = get_secret("OPENAI_MODEL") or "gpt-6.3-astra"
+    client = create_provider(provider_name, get_secret("OPENAI_API_KEY"), model_name)
     with open("instructions.txt", encoding="utf-8") as f:
-        instructions = f.read() + LIBRARY_RULES + "\n\n" + exhibits.MAP_SPEC
+        instructions = (f.read() + LIBRARY_RULES + "\n\n" + exhibits.MAP_SPEC
+                        + "\n\nWEB SOURCE EXCLUSIONS: Do not rely on or cite these domains: "
+                        + ", ".join(BLOCKED_DOMAINS)
+                        + ". If a result comes from one of these domains, disregard it and seek another source.")
     chunks = json.load(open("chunks.json", encoding="utf-8"))
     bm25 = BM25Okapi([tokenize(c["source"] + " " + c["text"]) for c in chunks])
     hints = userdocs.para_hints(chunks)
@@ -578,8 +583,8 @@ if prompt := (typed or starter):
         while True:
             # Stream the reply so the user watches it being written; tool calls and the
             # finished message are handled exactly as before.
-            with client.messages.stream(
-                model="claude-sonnet-5-5",
+            with client.responses.stream(
+                model=client.model,
                 max_tokens=16000,
                 system=[{"type": "text", "text": instructions,
                          "cache_control": {"type": "ephemeral"}}],
