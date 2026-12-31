@@ -1,2 +1,12 @@
 logs/
 __pycache__/
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+secrets.toml
+
+# Python artifacts
+*.py[cod]
